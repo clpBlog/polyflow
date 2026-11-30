@@ -1,16 +1,21 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-deployment="local">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F1F2EE" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#131816" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="PolyFlow 把 Canvas 作业、课程资料与 Outlook 邮件放进一个中文优先的学习工作台。" />
-    <title>PolyFlow 学习工作台</title>
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./assets/polyu-logo.png" type="image/png" />
-    <link rel="apple-touch-icon" href="./assets/polyu-logo.png" />
+    <meta name="theme-color" content="#F5F7FB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B0F17" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="在 PolyFlow 管理个人待办、Canvas 作业和 Outlook 重点邮件。" />
+    <title>PolyFlow 个人工作台</title>
+    <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="icon" href="./assets/app-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon-192.png" />
     <link rel="stylesheet" href="./styles/app.css" />
+    <link rel="stylesheet" href="./styles/dashboard.css" />
+    <link rel="stylesheet" href="./styles/courses.css" />
+    <link rel="stylesheet" href="./styles/account.css" />
+    <link rel="stylesheet" href="./styles/mail-reader.css" />
+    <link rel="stylesheet" href="./styles/copilot.css" />
     <script type="importmap">
       { "imports": { "vue": "./vendor/vue.esm-browser.prod.js" } }
     </script>

@@ -1,11 +1,11 @@
-const CACHE_NAME = "polyflow-shell-v16";
+const CACHE_NAME = "polyflow-shell-v1.0.0";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=16",
-  "./app.js?v=16",
+  "./styles.css?v=1.0.0",
+  "./app.js?v=1.0.0",
   "./manifest.webmanifest",
-  "./assets/polyu-logo.png"
+  "./assets/app-icon.svg"
 ];
 
 self.addEventListener("install", (event) => {

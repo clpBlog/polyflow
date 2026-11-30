@@ -65,27 +65,41 @@ function fail(code, message) {
   throw error;
 }
 
-// Indexes of the newest `limit` messages, given an array of dates.
-function newest(dates, limit) {
-  return dates
+// Fetch full message objects only after picking from inexpensive mailbox metadata.
+function pickMessages(dates, flagged, important) {
+  const sorted = dates
     .map((date, index) => ({ index, time: date ? new Date(date).getTime() : 0 }))
-    .sort((a, b) => b.time - a.time)
-    .slice(0, limit)
-    .map((entry) => entry.index);
+    .sort((a, b) => b.time - a.time);
+  const recent = sorted.slice(0, MAIL_LIMIT);
+  const priority = sorted.filter(({ index }) => flagged[index] || important[index]).slice(0, MAIL_LIMIT);
+  const selected = new Set(recent.concat(priority));
+  const withBody = new Set(recent.slice(0, BODY_LIMIT).concat(priority.slice(0, BODY_LIMIT)));
+  return sorted.filter((entry) => selected.has(entry)).map((entry) => ({ index: entry.index, readBody: withBody.has(entry) }));
+}
+
+function readMarks(read, count, label, warnings) {
+  try {
+    const values = read();
+    if (Array.isArray(values) && values.length === count) return values;
+  } catch (e) {
+    if (e.errorNumber === -1743) throw e;
+  }
+  warnings.push(`未能读取完整的收件箱${label}，本次重点邮件列表可能不完整。`);
+  return [];
 }
 
 // ---------------------------------------------------------------- Apple Mail
-function readAppleMail() {
+function readAppleMail(warnings) {
   const Mail = Application("Mail");
   const messages = Mail.inbox.messages;
   const dates = messages.dateReceived();
-  const picked = newest(dates, MAIL_LIMIT);
-  return picked.map((index, position) => {
+  const flagged = readMarks(() => messages.flaggedStatus(), dates.length, "旗标", warnings);
+  return pickMessages(dates, flagged, []).map(({ index, readBody }) => {
     const message = messages[index];
     const sender = parseSender(message.sender());
     const messageId = clean(message.messageId(), 500);
     let body = "";
-    if (position < BODY_LIMIT) {
+    if (readBody) {
       try {
         body = bodyText(message.content());
       } catch (e) {
@@ -102,14 +116,15 @@ function readAppleMail() {
       preview: clean(body, 200),
       body,
       hasAttachments: false,
-      important: Boolean(message.flaggedStatus()),
+      flagged: Boolean(flagged[index]),
+      important: false,
       link: messageId ? `message://%3C${encodeURIComponent(messageId)}%3E` : null
     };
   });
 }
 
 // ----------------------------------------------------- Outlook for Mac (legacy)
-function readOutlook() {
+function readOutlook(warnings) {
   let Outlook;
   try {
     Outlook = Application("Microsoft Outlook");
@@ -127,8 +142,11 @@ function readOutlook() {
       "新版 Outlook for Mac 不支持被其他程序读取。请在 Outlook 菜单里关闭“新版 Outlook”，或改用 Apple 邮件 / 浏览器登录。"
     );
   }
-  const picked = newest(dates, MAIL_LIMIT);
-  return picked.map((index, position) => {
+  const flags = readMarks(() => messages.todoFlag(), dates.length, "旗标", warnings);
+  const priorities = readMarks(() => messages.priority(), dates.length, "重要性", warnings);
+  const flagged = flags.map((flag) => flag === "not completed");
+  const important = priorities.map((priority) => priority === "priority high");
+  return pickMessages(dates, flagged, important).map(({ index, readBody }) => {
     const message = messages[index];
     let sender = { name: "未知发件人", email: "" };
     try {
@@ -138,7 +156,7 @@ function readOutlook() {
       /* some system messages have no sender */
     }
     let body = "";
-    if (position < BODY_LIMIT) {
+    if (readBody) {
       try {
         body = bodyText(message.plainTextContent());
       } catch (e) {
@@ -156,7 +174,8 @@ function readOutlook() {
       preview: clean(body, 200),
       body,
       hasAttachments: false,
-      important: false,
+      flagged: Boolean(flagged[index]),
+      important: Boolean(important[index]),
       link: null
     };
   });
@@ -226,8 +245,9 @@ function run(argv) {
   const app = argv[0] === "outlook" ? "outlook" : "mail";
   const withCalendar = argv.indexOf("--no-calendar") === -1;
   try {
-    const mails = app === "outlook" ? readOutlook() : readAppleMail();
     const warnings = [];
+    const mails = app === "outlook" ? readOutlook(warnings) : readAppleMail(warnings);
+    const priorityComplete = warnings.length === 0;
     let events = [];
     if (withCalendar) {
       try {
@@ -252,6 +272,7 @@ function run(argv) {
       fetchedAt: new Date().toISOString(),
       mails,
       events,
+      priorityComplete,
       warnings,
       counts: { mails: mails.length, unread: mails.filter((m) => m.unread).length, events: events.length }
     });

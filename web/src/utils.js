@@ -1,12 +1,21 @@
 const TZ = "Asia/Hong_Kong";
 
-export const fmt = {
-  full: new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, month: "long", day: "numeric", weekday: "long" }),
-  short: new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, month: "numeric", day: "numeric" }),
-  weekday: new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, weekday: "short" }),
-  time: new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }),
-  monthTitle: new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, year: "numeric", month: "long" })
+let currentLanguage = () => "zh";
+export function setDateLanguage(getLanguage) { currentLanguage = getLanguage; }
+const formats = {
+  full: { month: "long", day: "numeric", weekday: "long" },
+  short: { month: "short", day: "numeric" }, month: { month: "short" }, weekday: { weekday: "short" },
+  time: { hour: "2-digit", minute: "2-digit", hour12: false }, monthTitle: { year: "numeric", month: "long" }
 };
+const formatters = new Map();
+export const fmt = Object.fromEntries(Object.entries(formats).map(([key, options]) => [key, {
+  format(date) {
+    const locale = currentLanguage() === "en" ? "en-GB" : "zh-CN";
+    const id = locale + key;
+    if (!formatters.has(id)) formatters.set(id, new Intl.DateTimeFormat(locale, { timeZone: TZ, ...options }));
+    return formatters.get(id).format(date);
+  }
+}]));
 
 /** Calendar parts of a date in Hong Kong time. */
 export function hkParts(date = new Date()) {
@@ -60,10 +69,10 @@ export function relativeDay(iso) {
   return fmt.short.format(new Date(iso));
 }
 
-export function dateTime(iso) {
+export function dateTime(iso, allDay = false) {
   if (!iso) return "无截止时间";
   const date = new Date(iso);
-  return `${fmt.short.format(date)} ${fmt.time.format(date)}`;
+  return allDay ? fmt.short.format(date) : `${fmt.short.format(date)} ${fmt.time.format(date)}`;
 }
 
 export function countdown(iso) {
@@ -85,14 +94,17 @@ export function greeting() {
   return "晚上好";
 }
 
-const COURSE_HUES = ["#2F7D74", "#4459A8", "#8A3F77", "#6E7F2E", "#2C6E9E", "#B0562E", "#5B5F97"];
+const COURSE_HUES = ["#2563eb", "#0d9488", "#7c3aed", "#db2777", "#ea580c", "#0284c7", "#4f46e5", "#059669", "#b45309", "#be123c"];
 const courseIndex = new Map();
 export function courseColor(name = "") {
-  if (!name) return "#8A928D";
+  if (!name) return "#64748b";
   if (!courseIndex.has(name)) {
     let hash = 0;
     for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-    courseIndex.set(name, COURSE_HUES[hash % COURSE_HUES.length]);
+    const start = hash % COURSE_HUES.length;
+    const used = new Set(courseIndex.values());
+    const color = COURSE_HUES.map((_, i) => COURSE_HUES[(start + i) % COURSE_HUES.length]).find(hue => !used.has(hue));
+    courseIndex.set(name, color || COURSE_HUES[start]);
   }
   return courseIndex.get(name);
 }
@@ -114,17 +126,20 @@ export function writeStorage(key, value) {
   }
 }
 
-export async function api(path, { method = "GET", body } = {}) {
+export async function api(path, { method = "GET", body, headers = {}, withHeaders = false, signal } = {}) {
   let response;
   try {
     response = await fetch(path, {
-      method,
+      method, signal,
       cache: "no-store",
-      headers: { accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
+      headers: { accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...headers },
       body: body ? JSON.stringify(body) : undefined
     });
-  } catch {
-    const error = new Error("连不上本地服务。请用“启动 PolyFlow”或 npm start 启动后再试。");
+  } catch (cause) {
+    if (signal?.aborted) throw signal.reason || cause;
+    const error = new Error(document.documentElement.dataset.deployment === "private"
+      ? "暂时连不上个人服务器，请检查网络后重试。"
+      : "连不上本地服务。请用“启动 PolyFlow”或 npm start 启动后再试。");
     error.code = "PROXY_UNREACHABLE";
     throw error;
   }
@@ -140,5 +155,5 @@ export async function api(path, { method = "GET", body } = {}) {
     error.status = response.status;
     throw error;
   }
-  return data;
+  return withHeaders ? { data, headers: response.headers } : data;
 }

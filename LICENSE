@@ -24,7 +24,3 @@ Third-party material
 --------------------
 * web/vendor/vue.esm-browser.prod.js is Vue.js 3.5.40, (c) Yuxi (Evan) You and
   Vue contributors, MIT License (see web/vendor/VUE-LICENSE).
-* assets/polyu-logo.png and web/assets/polyu-logo.png are the logo of The Hong
-  Kong Polytechnic University. They are trademarks of their owner, are NOT
-  covered by this license, and are included only to identify the default
-  demo configuration. Replace them when you fork or redistribute PolyFlow.

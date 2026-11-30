@@ -1,42 +1,26 @@
-# Contributing
+# Contributing to PolyFlow
 
-Thanks for considering a contribution. PolyFlow is currently a self-hosted PWA with encrypted per-session Canvas credentials. Real account authentication and database-backed tenant isolation are required before a public hosted release.
+PolyFlow is a Vue 3 and Node.js workspace for one person. Changes should work with the shipped demo, respect the owner's saved data and remain usable from a keyboard and a phone.
 
-## Local development
+## Run locally
 
-```bash
-npm start
-npm run check
+Use Node.js 20+ and Python 3.9+ for testing and packaging. From the repository root, `DEEPSEEK_MOCK=1 node server.mjs` starts the demo and a simulated AI service at <http://127.0.0.1:4173>. The main application uses the vendored Vue runtime and Node's standard library. The optional remote browser has its own dependency manifest and lockfile.
+
+```sh
+npm run check && npm test
+python3 deploy/systemd/package_browser.py
 ```
 
-Use `DEEPSEEK_MOCK=1` when testing UI behavior without spending AI credits.
+The first command checks JavaScript syntax, compiles Vue templates and runs the JavaScript and Python tests. The second builds a source allowlist archive and boots an extracted private-mode server with temporary credentials. Generated archives go into `.runtime/`.
 
-## Pull requests
+## Preparing a change
 
-- Keep secrets, personal data and real university credentials out of commits and fixtures.
-- Do not add password-based automated login, CAPTCHA bypass or MFA circumvention.
-- Prefer official Canvas, Microsoft Graph and AI provider APIs.
-- Include screenshots or accessibility notes for visible interface changes.
-- Keep desktop and 390 px mobile layouts usable.
-- Document new configuration variables in `.env.example` and `README.md`.
+- For a connector change, test with synthetic fixtures. Distinguish manual completion from school submission status, preserve previously reported progress during partial reads, and keep data from different accounts isolated.
+- For a UI change, test the desktop and phone layouts, keyboard access and both interface languages. Use the application translator and add missing entries to the shared message dictionary. Use demonstration data when attaching a screenshot.
+- For a new API, exercise it through its normal local or authenticated private server route. Cover origin checks, revision conflicts and cancellation when applicable. Keep source navigation and model actions bound to verified records.
+- Document new public settings in `.env.example`. Changes to static resources may also require an update to the service worker cache and the release allowlist. Verify the packaged application and update the relevant deployment example.
+- In your pull request, describe the user-facing change, list the checks you ran and mention any migration step. Use the private reporting channel for security findings. [Security policy](SECURITY.md)
 
-## Connector changes
+## License
 
-Canvas and Outlook connectors must:
-
-- use least-privilege read scopes;
-- avoid logging message bodies, files or credentials;
-- preserve submitted time, attempt and workflow state separately from local completion;
-- support revocation and deletion;
-- remain useful when one course or module cannot be fetched.
-
-## Licensing
-
-Contributions are accepted under the [MIT License](LICENSE). Do not add third-party logos, fonts or other assets unless their license allows redistribution, and note them under "Third-party material" in `LICENSE`.
-
-## Tests
-
-```bash
-npm run check   # syntax check for server, bridges and web/src
-npm test        # offline tests for the Outlook bridge and the Mac mail reader
-```
+Project contributions are distributed under the MIT License. Preserve existing attribution and document redistribution rights for any third-party asset you add. [License](LICENSE) · [Architecture](docs/ARCHITECTURE.md)

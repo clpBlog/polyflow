@@ -1,148 +1,190 @@
-import { computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "./components/Icon.js";
+import WorkspaceCopilot from "./components/WorkspaceCopilot.js";
 import Overlays from "./components/Overlays.js";
 import HomeView from "./views/HomeView.js";
 import AssignmentsView from "./views/AssignmentsView.js";
 import MaterialsView from "./views/MaterialsView.js";
+import CalendarView from "./views/CalendarView.js";
+import MailReaderView from "./views/MailReaderView.js";
+import { logoutOwner } from "./components/OwnerAccount.js";
 import InboxView from "./views/InboxView.js";
 import SettingsView from "./views/SettingsView.js";
-import { state, go, open, close, toast, upcoming, unreadCount, isLive, needsLogin, dismissDemo, syncCanvas } from "./store.js";
+import { state, privateServer, go, open, close, toast, isAttendance, isResolved, unreadCount, isLive, needsLogin,
+  browserCanvasNeedsLogin, dismissDemo, refreshWorkspace } from "./store.js";
 import { fmt } from "./utils.js";
 
-const VIEWS = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, inbox: InboxView, settings: SettingsView };
+const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
 
 export default {
-  components: { Icon, Overlays },
+  components: { Icon, Overlays, WorkspaceCopilot },
   setup() {
     const nav = computed(() => [
-      { route: "home", label: "今日", icon: "home" },
-      { route: "assignments", label: "作业", icon: "task", count: upcoming.value.length },
-      { route: "materials", label: "资料", icon: "book" },
-      { route: "inbox", label: "邮件", icon: "mail", count: unreadCount.value, accent: true }
+      { route: "home", label: "今日概览", short: "今日", icon: "grid" },
+      { route: "assignments", label: "作业与测验", short: "作业", icon: "task", count: state.assignments.filter(a => !isAttendance(a) && !isResolved(a)).length },
+      { route: "materials", label: "课程资料", short: "资料", icon: "folder", count: state.materials.length },
+      { route: "calendar", label: "日程日历", short: "日历", icon: "calendar" },
+      { route: "mail-reader", label: "邮件轻读", short: "轻读", icon: "sparkles" },
+      { route: "inbox", label: "重点邮件", short: "邮件", icon: "mail", count: unreadCount.value, accent: true },
+      { route: "settings", label: "连接与设置", short: "设置", icon: "sliders" }
     ]);
-    const view = computed(() => VIEWS[state.route] || HomeView);
+    const view = computed(() => views[state.route] || HomeView);
+    const current = computed(() => nav.value.find(n => n.route === state.route) || nav.value[0]);
+    const copilotOpen = ref(false);
+    let copilotTrigger;
+    function closeCopilot({ restoreFocus = true } = {}) {
+      copilotOpen.value = false;
+      nextTick(() => {
+        if (!restoreFocus || state.overlay || copilotOpen.value) return;
+        const target = copilotTrigger?.isConnected ? copilotTrigger
+          : document.querySelector(copilotTrigger?.matches?.(".copilot-fab") ? ".copilot-fab" : ".copilot-trigger");
+        target?.focus({ preventScroll: true });
+      });
+    }
+    function toggleCopilot(event) {
+      if (copilotOpen.value) return closeCopilot();
+      copilotTrigger = event?.currentTarget || document.activeElement;
+      close();
+      state.menuOpen = false;
+      state.profileMenu = false;
+      copilotOpen.value = true;
+    }
     const initial = computed(() => [...(state.profile.displayName || "同")][0]);
+    const refreshing = ref(false);
+    const busy = computed(() => refreshing.value || state.canvasSync.busy || state.mailSync.busy);
     const syncLine = computed(() => {
-      if (!state.integration.reachable && !state.integration.loading) return { tone: "warn", text: "本地服务未运行", sub: "数据为演示" };
-      if (!isLive.value) return { tone: "", text: "演示数据", sub: "未连接 Canvas" };
-      if (state.canvasSync.busy) return { tone: "busy", text: "正在同步", sub: "Canvas" };
-      if (needsLogin.value) return { tone: "warn", text: "Canvas 登录已过期", sub: "点击重新登录" };
-      if (state.canvasSync.error) return { tone: "warn", text: "同步失败", sub: "点击重试" };
-      return { tone: "ok", text: "Canvas 已连接", sub: state.canvasSync.lastSync ? `${fmt.time.format(new Date(state.canvasSync.lastSync))} 同步` : "等待同步" };
+      if (busy.value) return { tone: "busy", text: "正在同步", sub: "正在更新工作台数据" };
+      if (state.integration.loading) return { tone: "busy", text: "正在连接", sub: "检查同步状态" };
+      if (!state.integration.reachable) return { tone: "warn", text: "服务暂时离线", sub: "查看连接与设置" };
+      if (browserCanvasNeedsLogin.value || needsLogin.value) return { tone: "warn", text: "需要登录验证", sub: "前往设置查看 Canvas" };
+      if (state.canvasSync.error) return { tone: "warn", text: "Canvas 同步失败", sub: "查看最近同步记录" };
+      const stamp = state.canvasSync.lastSync;
+      if (stamp) return { tone: state.canvasSync.warning ? "warn" : "ok", text: state.canvasSync.warning ? "Canvas 部分同步" : "Canvas 已同步",
+        sub: fmt.time.format(new Date(stamp)) + " 同步 · " + state.courses.length + " 门课" };
+      return privateServer ? { tone: "ok", text: "个人服务器在线", sub: "查看连接与设置" }
+        : { tone: "", text: isLive.value ? "Canvas 已连接" : "演示工作台", sub: isLive.value ? "等待首次同步" : "连接账号以同步" };
     });
-    const isDark = computed(() =>
-      state.theme === "dark" || (state.theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches)
-    );
-
+    const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const systemDark = ref(systemTheme?.matches);
+    const isDark = computed(() => state.theme === "dark" || (state.theme === "system" && systemDark.value));
+    const onTheme = e => { systemDark.value = e.matches; };
+    async function sync() {
+      if (busy.value) return;
+      refreshing.value = true;
+      try { await refreshWorkspace(); } finally { refreshing.value = false; }
+    }
     function onKey(e) {
-      const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (e.defaultPrevented || e.isComposing) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        open("search");
+        if (!e.repeat) toggleCopilot();
+        return;
+      }
+      if (e.key === "Escape" && copilotOpen.value) {
+        e.preventDefault(); closeCopilot(); return;
+      }
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !state.overlay)) {
+        e.preventDefault(); copilotOpen.value = false; open("search");
       } else if (e.key === "Escape") {
         if (state.overlay) close();
-        state.profileMenu = false;
-        state.menuOpen = false;
-      } else if (e.key === "/" && !typing && !state.overlay) {
-        e.preventDefault();
-        open("search");
+        state.profileMenu = false; state.menuOpen = false;
       }
     }
-    onMounted(() => document.addEventListener("keydown", onKey));
-    onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
-    watch(() => state.overlay, (o) => document.body.classList.toggle("locked", Boolean(o)));
-
-    let installPrompt = null;
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      installPrompt = e;
+    let installPrompt;
+    const beforeInstall = e => { e.preventDefault(); installPrompt = e; };
+    onMounted(() => {
+      document.addEventListener("keydown", onKey);
+      systemTheme?.addEventListener("change", onTheme);
+      window.addEventListener("beforeinstallprompt", beforeInstall);
+    });
+    onBeforeUnmount(() => {
+      document.removeEventListener("keydown", onKey);
+      systemTheme?.removeEventListener("change", onTheme);
+      window.removeEventListener("beforeinstallprompt", beforeInstall);
+    });
+    watch(() => state.overlay, o => {
+      if (o) copilotOpen.value = false;
+      document.body.classList.toggle("locked", Boolean(o));
     });
     async function install() {
       state.profileMenu = false;
-      if (installPrompt) {
-        installPrompt.prompt();
-        installPrompt = null;
-        return;
-      }
-      toast(/iPhone|iPad/i.test(navigator.userAgent) ? "在 Safari 点分享，再选“添加到主屏幕”" : "在浏览器菜单里选择“安装应用”");
+      if (installPrompt) { await installPrompt.prompt(); installPrompt = null; }
+      else toast(/iPhone|iPad/i.test(navigator.userAgent) ? "在 Safari 点分享，再选“添加到主屏幕”" : "在浏览器菜单里选择“安装应用”");
     }
-
-    return {
-      state, nav, view, initial, syncLine, isDark, isLive, go, open, toast, dismissDemo, install, unreadCount,
-      toggleTheme: () => (state.theme = isDark.value ? "light" : "dark"),
-      bell: () => toast(unreadCount.value ? `${unreadCount.value} 封未读邮件` : "没有新通知"),
-      syncClick: () => (needsLogin.value ? open("canvas") : state.canvasSync.error ? syncCanvas({ force: true }) : go("settings"))
-    };
+    async function signOut() {
+      try { await logoutOwner(); } catch (error) { toast(error.message); }
+    }
+    return { state, signOut, privateServer, current, nav, view, initial, syncLine, isDark, isLive, go, open, install, unreadCount, dismissDemo, busy, sync,
+      copilotOpen, closeCopilot, toggleCopilot,
+      toggleTheme: () => { state.theme = isDark.value ? "light" : "dark"; } };
   },
-  template: /* html */ `
-    <a class="skip" href="#main">跳到主要内容</a>
+  template: `
+    <a class="skip" href="#main" @click.prevent="$el.ownerDocument.getElementById('main')?.focus()">{{ $t('跳到主要内容') }}</a>
     <div class="shell" :class="{ 'menu-open': state.menuOpen }">
-      <aside class="side" aria-label="主导航">
-        <a class="brand" href="#home" @click.prevent="go('home')">
-          <img src="./assets/polyu-logo.png" alt="" width="34" height="34" />
-          <span><strong>{{ state.app.name }}</strong><small>学习工作台</small></span>
+      <aside class="side" :aria-label="$t('工作台侧栏')">
+        <a class="brand" href="#home" @click.prevent="go('home')"><img src="./assets/app-icon.svg" alt="" width="39" height="39" />
+          <span><strong>{{ state.app.name }}</strong><small>{{ state.app.institution && state.app.institution !== 'Your University' ? state.app.institution : $t('智能学习与个人工作台') }}</small></span>
         </a>
-        <nav class="side-nav">
-          <a v-for="n in nav" :key="n.route" :href="'#' + n.route" class="nav-item" :class="{ on: state.route === n.route }"
+        <nav class="side-nav" :aria-label="$t('主导航')">
+          <a v-for="n in nav" :key="n.route" :href="'#' + n.route" class="nav-item" :class="{ on: state.route === n.route, 'nav-settings': n.route === 'settings' }"
             :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
-            <Icon :name="n.icon" /><span>{{ n.label }}</span>
-            <em v-if="n.count" class="nav-count" :class="{ accent: n.accent }">{{ n.count }}</em>
-          </a>
-          <button class="nav-item" type="button" @click="open('calendar')"><Icon name="calendar" /><span>日历</span></button>
-          <a href="#settings" class="nav-item" :class="{ on: state.route === 'settings' }" @click.prevent="go('settings')">
-            <Icon name="settings" /><span>连接与设置</span>
+            <Icon :name="n.icon" :size="19" /><span>{{ $t(n.label) }}</span>
+            <em v-if="n.count" class="nav-count" :class="{ accent: n.accent }">{{ $t(n.count) }}</em>
           </a>
         </nav>
         <div class="side-foot">
-          <button class="sync-line" type="button" :class="syncLine.tone" @click="syncClick()">
-            <i></i><span><strong>{{ syncLine.text }}</strong><small>{{ syncLine.sub }}</small></span>
-          </button>
+          <div class="sync-card">
+            <div class="sync-card-main"><button class="sync-line" type="button" :class="syncLine.tone" @click="go('settings')">
+              <i></i><span><strong>{{ $t(syncLine.text) }}</strong><small>{{ $t(syncLine.sub) }}</small></span></button>
+              <button class="icon-btn" type="button" :aria-label="$t('立即同步')" :title="$t('立即同步')" :disabled="busy" @click="sync"><Icon name="refresh" :size="15" :class="{ spin: busy }" /></button>
+            </div>
+            <a v-if="state.app.browserEnabled" class="browser-shortcut" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer"><Icon name="globe" :size="14" />{{ $t('打开服务器 Chrome') }}<Icon name="external" :size="12" /></a>
+          </div>
         </div>
       </aside>
-      <button class="side-scrim" type="button" aria-label="关闭菜单" @click="state.menuOpen = false"></button>
-
+      <button class="side-scrim" type="button" :aria-label="$t('关闭菜单')" @click="state.menuOpen = false"></button>
       <div class="main">
         <header class="top">
-          <button class="icon-btn only-mobile" type="button" aria-label="打开菜单" @click="state.menuOpen = true"><Icon name="menu" /></button>
-          <a class="brand only-mobile" href="#home" @click.prevent="go('home')"><img src="./assets/polyu-logo.png" alt="" width="28" height="28" /><strong>{{ state.app.name }}</strong></a>
-          <button class="search-btn" type="button" @click="open('search')">
-            <Icon name="search" :size="16" /><span>搜索作业、课件、邮件</span><kbd>⌘K</kbd>
-          </button>
+          <button class="icon-btn only-mobile" type="button" :aria-label="$t('打开菜单')" @click="state.menuOpen = true"><Icon name="menu" /></button>
+          <a class="brand only-mobile" href="#home" @click.prevent="go('home')"><img src="./assets/app-icon.svg" alt="" width="27" height="27" /><strong>{{ state.app.name }}</strong></a>
+          <div class="breadcrumbs"><span>{{ $t('个人工作台') }}</span><Icon name="chevron" :size="12"/><strong>{{ $t(current.label) }}</strong></div>
+          <button class="search-btn" type="button" :aria-label="$t('全局搜索')" @click="open('search')"><Icon name="search" :size="16" /><span>{{ $t('搜索工作台…') }}</span><kbd>⌘ K</kbd></button>
           <div class="top-actions">
-            <button class="icon-btn" type="button" :aria-label="isDark ? '切换到浅色' : '切换到深色'" @click="toggleTheme()"><Icon :name="isDark ? 'sun' : 'moon'" /></button>
-            <button class="icon-btn bell" type="button" aria-label="通知" @click="bell()"><Icon name="bell" /><i v-if="unreadCount"></i></button>
+            <button class="copilot-trigger" type="button" aria-controls="workspace-copilot" :aria-expanded="copilotOpen"
+              :aria-label="$t('问问助手')" aria-keyshortcuts="Control+J Meta+J" @click="toggleCopilot"><Icon name="sparkles" :size="16" /><span>{{ $t('问问助手') }}</span></button>
+            <div class="locale-switch" role="group" :aria-label="$t('界面语言')"><button v-for="l in ['zh','en']" :key="l" type="button" :lang="l" :aria-pressed="state.preferences.language === l" @click="state.preferences.language = l">{{ l === 'zh' ? '中' : 'EN' }}</button></div>
+            <button class="icon-btn" type="button" :aria-label="$t('同步更新')" :title="$t('同步更新')" :disabled="busy" @click="sync"><Icon name="refresh" :size="17" :class="{spin:busy}" /></button>
+            <button class="icon-btn" type="button" :aria-label="$t(isDark ? '切换到浅色' : '切换到深色')" @click="toggleTheme()"><Icon :name="isDark ? 'sun' : 'moon'" :size="17" /></button>
+            <button class="icon-btn bell" type="button" :aria-label="$t('查看重点邮件提醒')" @click="go('inbox')"><Icon name="bell" :size="18" /><i v-if="unreadCount"></i></button>
             <div class="profile">
-              <button class="avatar" type="button" aria-label="个人菜单" :aria-expanded="state.profileMenu" @click.stop="state.profileMenu = !state.profileMenu">{{ initial }}</button>
+              <button class="avatar" type="button" :aria-label="$t('个人菜单')" :aria-expanded="state.profileMenu" @click.stop="state.profileMenu = !state.profileMenu">{{ $t(initial) }}</button>
               <div v-if="state.profileMenu" class="menu" @click.stop>
-                <div class="menu-head"><span class="avatar">{{ initial }}</span><span><strong>{{ state.profile.displayName }}</strong><small>{{ state.profile.subtitle }}</small></span></div>
-                <button type="button" @click="install()"><Icon name="download" :size="16" />安装到主屏幕</button>
-                <button type="button" @click="state.profileMenu = false; go('settings')"><Icon name="settings" :size="16" />连接与设置</button>
+                <div class="menu-head"><span class="avatar">{{ $t(initial) }}</span><span><strong>{{ state.profile.displayName }}</strong><small>{{ $t(state.profile.subtitle) }}</small></span></div>
+                <button type="button" @click="install()"><Icon name="download" :size="16" />{{ $t('安装到主屏幕') }}</button>
+                <button type="button" @click="state.profileMenu = false; go('settings')"><Icon name="settings" :size="16" />{{ $t('连接与设置') }}</button>
+                <button v-if="privateServer" type="button" @click="signOut"><Icon name="external" :size="16" />{{ $t('退出登录') }}</button>
               </div>
             </div>
           </div>
         </header>
-
-        <div v-if="!isLive && !state.demoDismissed" class="demo-note" role="status">
-          <span>现在显示的是演示数据。连接 Canvas 后会换成你的真实作业和资料。</span>
-          <button class="link" type="button" @click="open('canvas')">连接 Canvas</button>
-          <button class="link quiet" type="button" @click="dismissDemo()">知道了</button>
+        <div v-if="!privateServer && !state.integration.loading && (!isLive || !state.integration.outlook.configured) && !state.demoDismissed" class="demo-note" role="status">
+          <span>{{ $t(!isLive && !state.integration.outlook.configured ? '正在预览示例课程和邮件。' : !isLive ? '课程和资料为演示数据。' : '邮件和日程为演示数据。') }}</span>
+          <button class="link" type="button" @click="go('settings')">{{ $t('连接账号') }}</button>
+          <button class="icon-btn" type="button" :aria-label="$t('关闭演示提示')" @click="dismissDemo()"><Icon name="close" :size="14" /></button>
         </div>
-
-        <main id="main" tabindex="-1">
-          <component :is="view" :key="state.route" />
-        </main>
+        <main id="main" tabindex="-1"><component :is="view" :key="state.route" /></main>
       </div>
-
-      <nav class="tabbar" aria-label="主导航">
-        <a v-for="n in nav" :key="n.route" :href="'#' + n.route" :class="{ on: state.route === n.route }" @click.prevent="go(n.route)">
-          <span class="tab-icon"><Icon :name="n.icon" :size="20" /><em v-if="n.count && n.accent"></em></span>{{ n.label }}
+      <nav class="tabbar" :aria-label="$t('移动端主导航')">
+        <a v-for="n in nav.slice(0,4)" :key="n.route" :href="'#' + n.route" :class="{ on: state.route === n.route }" :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
+          <span class="tab-icon"><Icon :name="n.icon" :size="20" /></span>{{ $t(n.short) }}
         </a>
-        <a href="#settings" :class="{ on: state.route === 'settings' }" @click.prevent="go('settings')"><span class="tab-icon"><Icon name="settings" :size="20" /></span>设置</a>
+        <button type="button" :class="{on: ['mail-reader','inbox','settings'].includes(state.route)}" @click="state.menuOpen = true"><span class="tab-icon"><Icon name="more" :size="20" /></span>{{ $t('更多') }}</button>
       </nav>
     </div>
-
-    <Overlays />
-    <div class="toast-region" aria-live="polite">
-      <div v-if="state.toast" :key="state.toast.key" class="toast">{{ state.toast.message }}</div>
-    </div>`
+    <button v-if="!copilotOpen && !state.overlay" class="copilot-fab" type="button" aria-controls="workspace-copilot" :aria-expanded="false" @click="toggleCopilot">
+      <Icon name="sparkles" :size="18" /><span>{{ $t('问问工作台') }}</span>
+    </button>
+    <WorkspaceCopilot :visible="copilotOpen" @close="closeCopilot" />
+    <Overlays /><div class="toast-region" aria-live="polite"><div v-if="state.toast" :key="state.toast.key" class="toast">{{ $t(state.toast.message) }}</div></div>`
 };

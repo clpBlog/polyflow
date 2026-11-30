@@ -1,14 +1,15 @@
+import { shortCourseCode } from "../courseFilters.js";
 import Icon from "./Icon.js";
 import { courseColor } from "../utils.js";
 
 export const CourseTag = {
   props: { course: String, code: String },
   setup(props) {
-    return { color: () => courseColor(props.course) };
+    return { shortCourseCode, color: () => courseColor(props.course) };
   },
   template: /* html */ `
     <span class="course-tag" :style="{ '--course': color() }">
-      <i aria-hidden="true"></i>{{ code || course }}
+      <i aria-hidden="true"></i>{{ $t(shortCourseCode(code, course)) }}
     </span>`
 };
 
@@ -28,7 +29,7 @@ export const Segmented = {
       <button v-for="o in options" :key="String(o.value)" type="button" role="tab"
         :aria-selected="modelValue === o.value" :class="{ on: modelValue === o.value }"
         @click="$emit('update:modelValue', o.value)">
-        {{ o.label }}<span v-if="o.count !== undefined" class="seg-count">{{ o.count }}</span>
+        {{ $t(o.label) }}<span v-if="o.count !== undefined" class="seg-count">{{ $t(o.count) }}</span>
       </button>
     </div>`
 };
@@ -39,8 +40,8 @@ export const Empty = {
   template: /* html */ `
     <div class="empty">
       <span class="empty-icon"><Icon :name="icon" :size="22" /></span>
-      <strong>{{ title }}</strong>
-      <p v-if="text">{{ text }}</p>
+      <strong>{{ $t(title) }}</strong>
+      <p v-if="text">{{ $t(text) }}</p>
       <slot />
     </div>`
 };
@@ -50,8 +51,8 @@ export const PageHead = {
   template: /* html */ `
     <header class="page-head">
       <div>
-        <h1>{{ title }}</h1>
-        <p v-if="lede" class="lede">{{ lede }}</p>
+        <h1>{{ $t(title) }}</h1>
+        <p v-if="lede" class="lede">{{ $t(lede) }}</p>
         <slot name="meta" />
       </div>
       <div class="page-head-actions"><slot /></div>

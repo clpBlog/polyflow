@@ -22,7 +22,7 @@ headers for its own read-only calls, and keeps them in memory only.
 The ``service.svc`` actions are not a documented public API. They have been
 stable for years, but Microsoft can change them. When a request fails, the
 error code ``OWA_API_CHANGED`` is returned so the UI can say so plainly, and
-``--debug`` prints the raw response to stderr to help whoever fixes it.
+``--debug`` prints request diagnostics to stderr.
 
 Everything is read-only: nothing is sent, deleted, moved or marked as read.
 """
@@ -51,8 +51,8 @@ DEFAULT_BASE_URL = "https://outlook.office.com"
 OWA_HOSTS = {"outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft"}
 AUTH_HEADERS = ("authorization", "x-anchormailbox", "x-owa-sessionid", "x-owa-hosted-ux", "x-routingparameter-sessionkey")
 
-MAIL_LIMIT = 40          # newest inbox messages to list
-BODY_LIMIT = 25          # of those, how many get a full text body
+MAIL_LIMIT = 40          # per inbox view (latest and flagged/high importance)
+BODY_LIMIT = 25          # full text bodies per view; overlapping messages are fetched once
 BODY_CHARS = 12_000
 CALENDAR_PAST_DAYS = 1
 CALENDAR_FUTURE_DAYS = 21
@@ -161,9 +161,15 @@ def owa_call(page: Any, base_url: str, auth: dict[str, str], action: str, body: 
     )
     status = result.get("status", 0)
     text = result.get("text", "")
-    debug(f"{action} HTTP {status}", text)
-    if status in (401, 440):
+    debug(f"{action} HTTP {status}", f"{len(text)} response characters")
+    if status == 440:
         raise BridgeError("AUTH_EXPIRED", "Outlook 登录状态已失效，请重新登录。")
+    if status == 401:
+        raise BridgeError("LOGIN_REQUIRED", "Outlook 要求验证本机同步连接。请在 PolyFlow 打开的浏览器窗口完成学校登录。")
+    if status == 403:
+        raise BridgeError("OUTLOOK_ACCESS_DENIED", "Outlook 拒绝了此次读取（HTTP 403）。请在官网检查这个学校账号能否访问邮箱。")
+    if status in (408, 429) or status >= 500:
+        raise BridgeError("OUTLOOK_TEMPORARY_ERROR", f"Outlook 暂时无法处理同步（HTTP {status}），请稍后再试。")
     if status >= 400:
         raise BridgeError("OWA_API_CHANGED", f"Outlook 网页版接口返回 HTTP {status}，可能是微软改了接口。")
     try:
@@ -179,7 +185,7 @@ def owa_call(page: Any, base_url: str, auth: dict[str, str], action: str, body: 
     return data
 
 
-def find_inbox(page: Any, base_url: str, auth: dict[str, str]) -> list[dict[str, Any]]:
+def find_inbox(page: Any, base_url: str, auth: dict[str, str], *, priority_only: bool = False) -> list[dict[str, Any]]:
     body = {
         "__type": "FindItemJsonRequest:#Exchange",
         "Header": HEADER,
@@ -194,6 +200,7 @@ def find_inbox(page: Any, base_url: str, auth: dict[str, str]) -> list[dict[str,
                     prop("item:Preview"),
                     prop("item:HasAttachments"),
                     prop("item:Importance"),
+                    prop("item:Flag"),
                     prop("message:From"),
                     prop("message:IsRead"),
                 ],
@@ -211,12 +218,21 @@ def find_inbox(page: Any, base_url: str, auth: dict[str, str]) -> list[dict[str,
             ],
         },
     }
+    if priority_only:
+        body["Body"]["QueryString"] = {"Value": "isflagged:true OR importance:high"}
     data = owa_call(page, base_url, auth, "FindItem", body)
     try:
-        items = data["Body"]["ResponseMessages"]["Items"][0]["RootFolder"]["Items"]
+        folder = data["Body"]["ResponseMessages"]["Items"][0]["RootFolder"]
+        if folder.get("TotalItemsInView") == 0:
+            return []
+        items = folder["Items"]
     except (KeyError, IndexError, TypeError) as error:
         raise BridgeError("OWA_API_CHANGED", "无法识别 Outlook 收件箱的返回格式，可能是微软改了接口。") from error
-    return items if isinstance(items, list) else []
+    if not isinstance(items, list):
+        raise BridgeError("OWA_API_CHANGED", "Outlook 没有返回邮件列表。")
+    if priority_only and any(not is_flagged(item) and item.get("Importance") != "High" for item in items):
+        raise BridgeError("OWA_API_CHANGED", "Outlook 返回的邮件与重点筛选条件不符。")
+    return items[:MAIL_LIMIT]
 
 
 def get_bodies(page: Any, base_url: str, auth: dict[str, str], item_ids: list[str]) -> dict[str, str]:
@@ -309,7 +325,7 @@ def calendar_items(page: Any, base_url: str, auth: dict[str, str]) -> tuple[list
             if isinstance(items, list):
                 return items, None
         except BridgeError as error:
-            if error.code == "AUTH_EXPIRED":
+            if error.code in ("AUTH_EXPIRED", "LOGIN_REQUIRED"):
                 raise
             last_error = str(error)
         except (KeyError, IndexError, TypeError):
@@ -334,6 +350,12 @@ def account_info(page: Any, base_url: str, auth: dict[str, str]) -> dict[str, st
 # normalisation (shared schema with bridge/mac_mail.js)
 # --------------------------------------------------------------------------- #
 
+def is_flagged(item: dict[str, Any]) -> bool:
+    flag = item.get("Flag")
+    status = flag.get("FlagStatus") if isinstance(flag, dict) else item.get("FlagStatus")
+    return status == "Flagged"
+
+
 def normalize_mail(item: dict[str, Any], body: str, base_url: str) -> dict[str, Any]:
     item_id = (item.get("ItemId") or {}).get("Id") or ""
     sender = ((item.get("From") or {}).get("Mailbox") or {})
@@ -349,6 +371,7 @@ def normalize_mail(item: dict[str, Any], body: str, base_url: str) -> dict[str, 
         "body": body or preview,
         "hasAttachments": bool(item.get("HasAttachments")),
         "important": item.get("Importance") == "High",
+        "flagged": is_flagged(item),
         "link": f"{base_url}/mail/inbox/id/{quote(item_id, safe='')}" if item_id else f"{base_url}/mail/",
     }
 
@@ -483,18 +506,48 @@ def open_mail(context: Any, base_url: str) -> Any:
     return page
 
 
+def mailbox_start_error(page: Any, base_url: str) -> BridgeError:
+    if page.is_closed():
+        return BridgeError("OUTLOOK_WINDOW_CLOSED", "Outlook 窗口在读取邮箱前已关闭。请重新连接，并保持窗口打开直至同步结束。")
+    current = urlparse(page.url)
+    if current.scheme == "https" and current.hostname in {"login.microsoftonline.com", "login.live.com", "login.partner.microsoftonline.cn"}:
+        return BridgeError("LOGIN_REQUIRED", "Outlook 在同步窗口中停留在微软登录页。请点“重新登录”，在弹出的窗口完成学校验证并等到收件箱打开。")
+    if on_mailbox(page, base_url):
+        return BridgeError("OUTLOOK_NOT_READY", "已打开 Outlook 邮箱页面，但同步连接尚未就绪。请稍后点“立即同步”。")
+    return BridgeError("OUTLOOK_START_TIMEOUT", "在规定时间内没有打开 Outlook 收件箱。请检查网络；如有学校验证步骤，请在“管理连接”中打开浏览器完成验证。")
+
+
 def read_everything(page: Any, base_url: str, auth: dict[str, str]) -> dict[str, Any]:
-    items = find_inbox(page, base_url, auth)
-    ids = [(item.get("ItemId") or {}).get("Id") for item in items[:BODY_LIMIT]]
+    recent = find_inbox(page, base_url, auth)
     warnings: list[str] = []
+    priority_complete = True
     try:
-        bodies = get_bodies(page, base_url, auth, [i for i in ids if i])
+        priority = find_inbox(page, base_url, auth, priority_only=True)
     except BridgeError as error:
-        if error.code == "AUTH_EXPIRED":
+        if error.code in ("AUTH_EXPIRED", "LOGIN_REQUIRED"):
+            raise
+        priority = []
+        priority_complete = False
+        warnings.append(f"重点邮件检索失败，当前仅显示最近 {MAIL_LIMIT} 封收件箱邮件。{error}")
+
+    body_ids = [(item.get("ItemId") or {}).get("Id") for item in recent[:BODY_LIMIT] + priority[:BODY_LIMIT]]
+    try:
+        bodies = get_bodies(page, base_url, auth, list(dict.fromkeys(i for i in body_ids if i)))
+    except BridgeError as error:
+        if error.code in ("AUTH_EXPIRED", "LOGIN_REQUIRED"):
             raise
         bodies = {}
         warnings.append(f"邮件正文没有读到，只显示预览：{error}")
-    mails = [normalize_mail(item, bodies.get((item.get("ItemId") or {}).get("Id"), ""), base_url) for item in items]
+    mails_by_id = {}
+    for item in recent + priority:
+        item_id = (item.get("ItemId") or {}).get("Id")
+        mail = normalize_mail(item, bodies.get(item_id, ""), base_url)
+        mails_by_id[mail["id"]] = mail
+    mails = sorted(
+        mails_by_id.values(),
+        key=lambda mail: datetime.fromisoformat(mail["receivedAt"]).timestamp() if mail["receivedAt"] else 0,
+        reverse=True,
+    )
     raw_events, calendar_warning = calendar_items(page, base_url, auth)
     if calendar_warning:
         warnings.append(calendar_warning)
@@ -506,6 +559,7 @@ def read_everything(page: Any, base_url: str, auth: dict[str, str]) -> dict[str,
         "fetchedAt": datetime.now(timezone.utc).isoformat(),
         "mails": mails,
         "events": events,
+        "priorityComplete": priority_complete,
         "warnings": warnings,
         "counts": {"mails": len(mails), "unread": sum(1 for mail in mails if mail["unread"]), "events": len(events)},
     }
@@ -544,9 +598,7 @@ def run(command: str, base_url: str) -> None:
             page = open_mail(context, base_url)
             ready = wait_signed_in(page, context, base_url, watcher, 240 if command == "login" else 45)
             if not ready:
-                if command == "login":
-                    emit({"code": "LOGIN_REQUIRED", "message": "Outlook 登录没有完成。请重新点“用浏览器登录”，并在窗口里完成登录。"}, 3)
-                emit({"code": "AUTH_EXPIRED", "message": "Outlook 登录状态已失效，请重新登录。"}, 3)
+                raise mailbox_start_error(page, base_url)
             page.wait_for_timeout(1200)  # let OWA finish its own start-up requests
             service_origin, auth = session_auth(page, context, watcher) or ready
             debug("auth", f"origin={service_origin} via={sorted(auth)}")

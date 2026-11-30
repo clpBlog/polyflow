@@ -8,39 +8,64 @@ BASE = "https://outlook.cloud.microsoft"
 AUTH = {"authorization": "Bearer TOKEN", "x-anchormailbox": "PUID:1@t"}
 ITEMS = [
   {"ItemId": {"Id": "AAMk+abc/1=="}, "Subject": "Final project checklist", "DateTimeReceived": "2026-11-02T01:42:00Z",
-   "Preview": "Before submitting, please verify...", "From": {"Mailbox": {"Name": "Prof. Wong", "EmailAddress": "km.wong@polyu.edu.hk"}},
+   "Preview": "Before submitting, please verify...", "From": {"Mailbox": {"Name": "Course Instructor", "EmailAddress": "instructor@campus.example.org"}},
    "IsRead": False, "HasAttachments": True, "Importance": "High"},
   {"ItemId": {"Id": "AAMk+def/2=="}, "Subject": "", "DateTimeReceived": "2026-11-01T08:00:00Z",
-   "Preview": "Maintenance", "From": {"Mailbox": {"EmailAddress": "its@polyu.edu.hk"}}, "IsRead": True},
+   "Preview": "Maintenance", "From": {"Mailbox": {"EmailAddress": "its@campus.example.org"}}, "IsRead": True,
+   "Flag": {"FlagStatus": "Complete"}},
 ]
+OLD_FLAG = {"ItemId": {"Id": "older-flag"}, "Subject": "Read before enrollment", "DateTimeReceived": "2025-08-10T01:00:00Z",
+            "Flag": {"FlagStatus": "Flagged"}, "IsRead": True}
 class Page:
     def __init__(s, calendar_mode): s.calls=[]; s.calendar_mode=calendar_mode
     def evaluate(s, script, arg):
         a = arg["action"]; s.calls.append(a)
         assert arg["auth"] == AUTH, arg["auth"]; assert arg["url"].startswith(BASE + "/owa/service.svc?action=")
         if a == "FindItem" and arg["payload"]["Body"]["ParentFolderIds"][0]["Id"] == "inbox":
-            return {"status": 200, "text": json.dumps({"Body": {"ResponseMessages": {"Items": [{"ResponseClass": "Success", "RootFolder": {"Items": ITEMS}}]}}})}
+            body = arg["payload"]["Body"]
+            assert {"item:Flag", "item:Importance"} <= {p["FieldURI"] for p in body["ItemShape"]["AdditionalProperties"]}
+            items = ITEMS
+            if "QueryString" in body:
+                assert body["QueryString"]["Value"] == "isflagged:true OR importance:high"
+                items = [ITEMS[0], OLD_FLAG]
+            return {"status": 200, "text": json.dumps({"Body": {"ResponseMessages": {"Items": [{"ResponseClass": "Success", "RootFolder": {"Items": items}}]}}})}
         if a == "GetItem":
+            ids = [i["Id"] for i in arg["payload"]["Body"]["ItemIds"]]
+            assert len(ids) == len(set(ids))
             items = [{"ResponseClass":"Success","Items":[{"ItemId":{"Id":i["Id"]},"Body":{"Value":"Dear students,\r\n\r\n\r\nPlease   check.\r\nThanks"}}]} for i in arg["payload"]["Body"]["ItemIds"]]
             return {"status": 200, "text": json.dumps({"Body": {"ResponseMessages": {"Items": items}}})}
         if a == "GetCalendarView":
             if s.calendar_mode == "view":
-                return {"status": 200, "text": json.dumps({"Body": {"Items": [{"ItemId":{"Id":"ev1"},"Subject":"COMP5421 Lecture","Start":"2026-11-03T01:30:00Z","End":"2026-11-03T04:20:00Z","Location":{"DisplayName":"Y302"},"IsAllDayEvent":False}]}})}
+                return {"status": 200, "text": json.dumps({"Body": {"Items": [{"ItemId":{"Id":"ev1"},"Subject":"CS202 Lecture","Start":"2026-11-03T01:30:00Z","End":"2026-11-03T04:20:00Z","Location":{"DisplayName":"Y302"},"IsAllDayEvent":False}]}})}
             return {"status": 500, "text": "<html>error</html>"}
         if a == "FindItem":  # calendar fallback
             return {"status": 200, "text": json.dumps({"Body": {"ResponseMessages": {"Items": [{"ResponseClass":"Error","MessageText":"bad request"}]}}})}
         if a == "GetOwaUserConfiguration":
-            return {"status": 200, "text": json.dumps({"SessionSettings": {"UserDisplayName": "Chan Tai Man", "UserEmailAddress": "student@connect.polyu.hk"}})}
+            return {"status": 200, "text": json.dumps({"SessionSettings": {"UserDisplayName": "Alex", "UserEmailAddress": "student@campus.example.org"}})}
         raise AssertionError(a)
 
 for mode in ["view", "broken"]:
     p = ob.read_everything(Page(mode), BASE, AUTH)
     print(mode, json.dumps({"counts": p["counts"], "warnings": p["warnings"], "account": p["account"]}, ensure_ascii=False))
 m = p["mails"]
-assert m[0]["sender"] == "Prof. Wong" and m[0]["unread"] and m[0]["important"] and m[0]["body"] == "Dear students,\n\nPlease check.\nThanks", m[0]
+assert m[0]["sender"] == "Course Instructor" and m[0]["unread"] and m[0]["important"] and m[0]["body"] == "Dear students,\n\nPlease check.\nThanks", m[0]
 assert m[0]["link"] == BASE + "/mail/inbox/id/AAMk%2Babc%2F1%3D%3D"
-assert m[1]["subject"] == "（无主题）" and m[1]["sender"] == "its@polyu.edu.hk" and not m[1]["unread"]
+assert m[1]["subject"] == "（无主题）" and m[1]["sender"] == "its@campus.example.org" and not m[1]["unread"]
 assert m[0]["id"].startswith("owa-") and len(m[0]["id"]) == 20
+assert not m[0]["flagged"] and not m[1]["flagged"] and not m[1]["important"]
+assert len(m) == 3 and m[2]["flagged"] and not m[2]["important"] and m[2]["body"].startswith("Dear students")
+assert m[2]["link"].endswith("/older-flag")
+
+class SearchFailure(Page):
+    def evaluate(self, script, arg):
+        if "QueryString" in arg["payload"].get("Body", {}):
+            return {"status": 500, "text": ""}
+        return super().evaluate(script, arg)
+
+partial = ob.read_everything(SearchFailure("view"), BASE, AUTH)
+assert len(partial["mails"]) == 2 and all(not m["flagged"] for m in partial["mails"])
+assert any("重点邮件检索失败" in w for w in partial["warnings"])
+assert partial["priorityComplete"] is False and p["priorityComplete"] is True
 
 # auth expiry maps to AUTH_EXPIRED
 class Expired(Page):
@@ -57,6 +82,18 @@ try:
 except ob.BridgeError as e:
     print("html ->", e.code)
 
+# Distinguish rejected reads and temporary service failures from verified expiry.
+class HttpFailure:
+    def __init__(self, status): self.status = status
+    def evaluate(self, script, arg): return {"status": self.status, "text": ""}
+
+for http, expected in [(401, "LOGIN_REQUIRED"), (403, "OUTLOOK_ACCESS_DENIED"), (429, "OUTLOOK_TEMPORARY_ERROR"), (503, "OUTLOOK_TEMPORARY_ERROR")]:
+    try:
+        ob.owa_call(HttpFailure(http), BASE, {}, "FindItem", {})
+        raise AssertionError(f"expected HTTP {http} error")
+    except ob.BridgeError as error:
+        assert error.code == expected, (http, error.code)
+
 # --- sign-in detection -------------------------------------------------------
 class Req:
     def __init__(s, url, headers): s.url = url; s.headers = headers
@@ -72,6 +109,19 @@ class NoCookies:
     def cookies(s, urls): return []
 class CanaryCookies:
     def cookies(s, urls): return [{"name": "X-OWA-CANARY", "value": "C1"}]
+
+for url, expected in [
+    (BASE + "/mail/", "OUTLOOK_NOT_READY"),
+    ("https://login.microsoftonline.com/", "LOGIN_REQUIRED"),
+    ("chrome-error://chromewebdata/", "OUTLOOK_START_TIMEOUT"),
+    ("about:blank", "OUTLOOK_START_TIMEOUT"),
+]:
+    error = ob.mailbox_start_error(LoginPage([(url, None)]), BASE)
+    assert error.code == expected, (url, error.code)
+
+class ClosedPage:
+    def is_closed(self): return True
+assert ob.mailbox_start_error(ClosedPage(), BASE).code == "OUTLOOK_WINDOW_CLOSED"
 
 watcher = ob.AuthWatcher()
 steps = [("https://login.microsoftonline.com/common/oauth2/v2.0/authorize", None),

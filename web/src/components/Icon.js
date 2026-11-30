@@ -1,6 +1,17 @@
 import { h } from "vue";
 
 const PATHS = {
+  folder: '<path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v2M3 7h16a2 2 0 0 1 2 2l-2 10a2 2 0 0 1-2 1H5a2 2 0 0 1-2-2Z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6M14 10v6"/>',
+  sliders: '<path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+  layers: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+  alert: '<path d="m10.5 4-8 14a2 2 0 0 0 2 3h15a2 2 0 0 0 2-3l-8-14a1.8 1.8 0 0 0-3 0Z"/><path d="M12 9v4m0 3v.1"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  graduation: '<path d="m2 9 10-5 10 5-10 5zM6 11v6c4 3 8 3 12 0v-6m4-2v7"/>',
+  "flag": "<path d=\"M5 21V4c4-4 8 4 14 0v10c-6 4-10-4-14 0\" />",
+  "important": "<path d=\"M12 3v11\" /><circle cx=\"12\" cy=\"19\" r=\"1\" />",
   "home": "<path d=\"m3 11 9-8 9 8\" /><path d=\"M5 10v10h14V10\" /><path d=\"M9 20v-6h6v6\" />",
   "task": "<path d=\"M9 5h11\" /><path d=\"M9 12h11\" /><path d=\"M9 19h11\" /> <path d=\"m3 5 1.2 1.2L6.5 4\" /><path d=\"m3 12 1.2 1.2L6.5 11\" /><path d=\"m3 19 1.2 1.2L6.5 18\" />",
   "book": "<path d=\"M4 19.5A2.5 2.5 0 0 1 6.5 17H20\" /> <path d=\"M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z\" />",

@@ -11,22 +11,25 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import re
 import shutil
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urljoin, urlparse
 
-from playwright.sync_api import BrowserContext, Page, TimeoutError as PlaywrightTimeout, sync_playwright
+if TYPE_CHECKING:
+    from playwright.sync_api import BrowserContext, Page
 
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / ".data"
 PROFILE_DIR = DATA_DIR / "canvas-profile"
 MARKER_FILE = DATA_DIR / "canvas-bridge.json"
-DEFAULT_BASE_URL = "https://canvas.polyu.edu.hk"
+DEFAULT_BASE_URL = "https://canvas.example.edu"
 
 
 def emit(payload: dict[str, Any], code: int = 0) -> None:
@@ -78,59 +81,136 @@ def submission_state(submission: Any) -> str:
     return workflow or "unsubmitted"
 
 
-def fetch_json(page: Page, path: str) -> Any:
+class CanvasError(RuntimeError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def fetch_page(page: Page, path: str) -> tuple[Any, str]:
     result = page.evaluate(
         """
         async (path) => {
           const response = await fetch(path, {
-            credentials: "include",
+            credentials: "same-origin",
+            mode: "same-origin",
+            signal: AbortSignal.timeout(15000),
             headers: { accept: "application/json" }
           });
           const text = await response.text();
-          return { status: response.status, text };
+          const loginRedirect = response.redirected && new URL(response.url).pathname.split("/")[1] === "login";
+          return { status: response.status, loginRedirect, text, link: response.headers.get("link") || "" };
         }
         """,
         path,
     )
-    if result["status"] in {401, 403}:
-        raise PermissionError("AUTH_REQUIRED")
-    if result["status"] >= 400:
-        raise RuntimeError(f"Canvas returned HTTP {result['status']}")
+    status = result["status"]
+    if status == 401 or result.get("loginRedirect"):
+        raise CanvasError("CANVAS_UNAUTHORIZED", "Canvas 要求重新验证身份。")
+    if status == 403:
+        raise CanvasError("CANVAS_FORBIDDEN", "Canvas 拒绝了这次读取（HTTP 403）。请在学校 Canvas 检查当前账号的访问权限。")
+    if status == 429:
+        raise CanvasError("CANVAS_RATE_LIMITED", "Canvas 请求过于频繁（HTTP 429），请稍后再同步。")
+    if status >= 400:
+        raise CanvasError("CANVAS_HTTP_ERROR", f"Canvas 暂时无法完成读取（HTTP {status}），请稍后再同步。")
+    # Canvas can prefix session-authenticated JSON with a fixed anti-script guard.
+    text = result["text"].lstrip().removeprefix("while(1);")
     try:
-        return json.loads(result["text"])
+        return json.loads(text), result["link"]
     except json.JSONDecodeError as error:
-        raise RuntimeError("Canvas returned a non-JSON response") from error
+        raise CanvasError("CANVAS_RESPONSE_INVALID", "Canvas 返回的内容无法解析，请稍后再同步。") from error
 
 
-def is_authenticated_page(page: Page, base_url: str) -> bool:
-    if "adfs." in page.url or "/login" in page.url:
-        return False
-    if not page.url.startswith(base_url):
-        return False
-    try:
-        user = fetch_json(page, "/api/v1/users/self")
-        return bool(user.get("id"))
-    except Exception:
-        return False
+def fetch_json(page: Page, path: str) -> Any:
+    data, _ = fetch_page(page, path)
+    return data
 
 
-def page_ready(page: Page, base_url: str, timeout_seconds: int = 180) -> bool:
+def fetch_list(page: Page, path: str) -> list[Any]:
+    url = urljoin(page.url, path)
+    origin = urlparse(url)
+    seen = set()
+    items = []
+    while url:
+        parsed = urlparse(url)
+        if (parsed.scheme, parsed.netloc) != (origin.scheme, origin.netloc) or url in seen:
+            raise RuntimeError("Canvas 返回的分页地址无效。")
+        seen.add(url)
+        data, link = fetch_page(page, url)
+        if not isinstance(data, list):
+            raise RuntimeError("Canvas 没有返回有效的列表。")
+        items.extend(data)
+        next_page = re.search(r'<([^>]+)>\s*;\s*rel="next"', link, re.I)
+        url = urljoin(url, next_page.group(1)) if next_page else ""
+    return items
+
+
+def probe_account(page: Page, base_url: str) -> dict[str, Any]:
+    target, campus = urlparse(page.url), urlparse(base_url)
+    same_origin = (target.scheme, target.netloc) == ("https", campus.netloc)
+    if same_origin and not re.match(r"^/login(?:/|$)", target.path):
+        try:
+            account = fetch_json(page, "/api/v1/users/self")
+        except CanvasError:
+            raise
+        except Exception as error:
+            # Navigation or a network failure can interrupt the browser's fetch.
+            raise CanvasError("CANVAS_UNREACHABLE", "暂时无法读取 Canvas 账号。请检查网络后再同步。") from error
+        if isinstance(account, dict) and account.get("id"):
+            return account
+        raise CanvasError("CANVAS_RESPONSE_INVALID", "Canvas 返回的账号信息不完整，请稍后再同步。")
+
+    host = target.hostname or ""
+    if target.scheme == "https" and (same_origin or host.startswith("adfs.") or host == "login.microsoftonline.com"):
+        raise CanvasError("CANVAS_UNAUTHORIZED", "Canvas 已转到学校登录页。")
+    raise CanvasError("CANVAS_PAGE_UNAVAILABLE", "浏览器尚未返回此学校的 Canvas 页面。请检查 Canvas 地址和网络连接。")
+
+
+def wait_for_account(page: Page, base_url: str, *, interactive: bool, timeout_seconds: int) -> tuple[Page, dict[str, Any]]:
     deadline = time.monotonic() + timeout_seconds
-    while time.monotonic() < deadline:
-        if is_authenticated_page(page, base_url):
-            return True
-        if page.is_closed():
-            return False
-        page.wait_for_timeout(700)
-    return False
+    while True:
+        # Some school login flows return to Canvas in a new tab in the same login window.
+        candidates = list(reversed(page.context.pages)) if interactive else [page]
+        errors = []
+        waiting_page = None
+        for candidate in candidates:
+            if candidate.is_closed():
+                continue
+            waiting_page = candidate
+            try:
+                return candidate, probe_account(candidate, base_url)
+            except CanvasError as error:
+                errors.append(error)
+        if not errors:
+            raise CanvasError("CANVAS_WINDOW_CLOSED", "Canvas 登录窗口已关闭，请重新打开并等待同步完成。")
+        # If a Canvas tab responded with an error, a second tab still at SSO
+        # does not make that error proof of an expired session.
+        last = next((e for e in errors if e.code != "CANVAS_UNAUTHORIZED"), errors[0])
+        if last.code in {"CANVAS_FORBIDDEN", "CANVAS_RATE_LIMITED", "CANVAS_HTTP_ERROR"}:
+            raise last
+        if time.monotonic() >= deadline:
+            if last.code != "CANVAS_UNAUTHORIZED":
+                raise last
+            if interactive:
+                raise CanvasError("LOGIN_REQUIRED", "浏览器登录尚未完成，请在 PolyFlow 打开的窗口中完成学校登录和 MFA。")
+            raise CanvasError("AUTH_EXPIRED", "PolyFlow 的 Canvas 会话需要学校重新验证，请在 PolyFlow 打开的窗口中登录。")
+        try:
+            waiting_page.wait_for_timeout(1000)
+        except Exception:
+            if not waiting_page.is_closed():
+                raise
 
 
 def open_dashboard(context: BrowserContext, base_url: str) -> Page:
+    from playwright.sync_api import Error as PlaywrightError, TimeoutError as PlaywrightTimeout
+
     page = context.pages[0] if context.pages else context.new_page()
     try:
         page.goto(f"{base_url}/dashboard", wait_until="domcontentloaded", timeout=45_000)
     except PlaywrightTimeout:
         pass
+    except PlaywrightError as error:
+        raise CanvasError("CANVAS_UNREACHABLE", "浏览器未能打开学校 Canvas。请检查网络后再同步。") from error
     return page
 
 
@@ -155,7 +235,7 @@ def launch_context(playwright: Any, base_url: str, headless: bool) -> BrowserCon
 
 
 def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str, Any]:
-    courses_raw = fetch_json(page, "/api/v1/courses?enrollment_state=active&per_page=100")
+    courses_raw = fetch_list(page, "/api/v1/courses?enrollment_state=active&per_page=100")
     courses = [
         {
             "id": str(course["id"]),
@@ -168,6 +248,8 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
 
     assignments: list[dict[str, Any]] = []
     materials: list[dict[str, Any]] = []
+    unavailable: dict[str, list[str]] = {"assignments": [], "materials": []}
+    missing_modules: list[dict[str, str]] = []
     type_map = {
         "File": ("FILE", "file"),
         "Page": ("PAGE", "book"),
@@ -182,12 +264,13 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
     for course in courses:
         course_id = course["id"]
         try:
-            assignment_items = fetch_json(
+            assignment_items = fetch_list(
                 page,
                 f"/api/v1/courses/{course_id}/assignments"
                 "?per_page=100&order_by=due_at&include[]=submission",
             )
         except Exception:
+            unavailable["assignments"].append(course_id)
             assignment_items = []
         for item in assignment_items if isinstance(assignment_items, list) else []:
             if not isinstance(item, dict) or not item.get("id") or not item.get("name"):
@@ -229,7 +312,7 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
                     else f"{item.get('points_possible')} 分",
                     "submission": label,
                     "format": label,
-                    "priority": "已提交" if state == "submitted" else "待提交",
+                    "priority": "已提交" if state in {"submitted", "graded"} else "待提交",
                     "summary": (description.splitlines()[0][:180] if description else "打开 Canvas 查看完整作业说明。"),
                     "description": description or "请打开 Canvas 查看详情。",
                     "requirements": requirements,
@@ -248,11 +331,22 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
             )
 
         try:
-            modules = fetch_json(
+            modules = fetch_list(
                 page,
                 f"/api/v1/courses/{course_id}/modules?per_page=100&include[]=items",
             )
+            for module in modules:
+                if not isinstance(module.get("items"), list):
+                    try:
+                        module["items"] = fetch_list(
+                            page,
+                            f"/api/v1/courses/{course_id}/modules/{module['id']}/items?per_page=100",
+                        )
+                    except Exception:
+                        module["items"] = []
+                        missing_modules.append({"courseId": course_id, "moduleId": str(module["id"])})
         except Exception:
+            unavailable["materials"].append(course_id)
             modules = []
         for module in modules if isinstance(modules, list) else []:
             for item in module.get("items", []):
@@ -264,6 +358,8 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
                 materials.append(
                     {
                         "id": f"canvas-bridge-material-{course_id}-{item.get('id')}",
+                        "courseId": course_id,
+                        "moduleId": str(module["id"]),
                         "course": course["name"],
                         "title": clean_text(item.get("title"), 240),
                         "type": display_type,
@@ -272,14 +368,10 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
                         "meta": f"{clean_text(module.get('name'), 100)} · Canvas",
                         "updated": "来自浏览器会话",
                         "source": item.get("html_url")
-                        or f"{base_url}/courses/{course_id}/modules/{module.get('id')}",
+                        or f"{base_url}/courses/{course_id}/modules/items/{item.get('id')}",
                         "live": True,
                     }
                 )
-                if len(materials) >= 80:
-                    break
-            if len(materials) >= 80:
-                break
 
     fetched_at = datetime.now(timezone.utc).isoformat()
     marker = {
@@ -297,8 +389,9 @@ def extract_data(page: Page, base_url: str, account: dict[str, Any]) -> dict[str
         "fetchedAt": fetched_at,
         "account": account,
         "courses": courses,
-        "assignments": assignments[:160],
+        "assignments": assignments,
         "materials": materials,
+        "unavailable": {**unavailable, "modules": missing_modules},
         "counts": {
             "courses": len(courses),
             "assignments": len(assignments),
@@ -316,57 +409,23 @@ def marker_account_connected_at() -> str:
         return datetime.now(timezone.utc).isoformat()
 
 
-def run_login(base_url: str) -> None:
-    with sync_playwright() as playwright:
-        context = launch_context(playwright, base_url, headless=False)
-        page = open_dashboard(context, base_url)
-        if not page_ready(page, base_url):
-            context.close()
-            emit(
-                {
-                    "code": "LOGIN_REQUIRED",
-                    "message": "浏览器登录会话尚未完成，请重新打开登录窗口。",
-                },
-                3,
-            )
-        account = fetch_json(page, "/api/v1/users/self")
-        data = extract_data(
-            page,
-            base_url,
-            {"id": str(account.get("id")), "name": clean_text(account.get("name"), 160)},
-        )
-        context.close()
-        emit(data)
+def run_browser_sync(base_url: str, *, interactive: bool) -> None:
+    from playwright.sync_api import sync_playwright
 
-
-def run_sync(base_url: str) -> None:
-    if not PROFILE_DIR.exists():
-        emit(
-            {
-                "code": "LOGIN_REQUIRED",
-                "message": "需要先打开一次 Canvas 登录窗口。",
-            },
-            3,
-        )
+    if not interactive and not PROFILE_DIR.exists():
+        raise CanvasError("LOGIN_REQUIRED", "需要先打开一次 PolyFlow 的 Canvas 登录窗口。")
     with sync_playwright() as playwright:
-        context = launch_context(playwright, base_url, headless=True)
-        page = open_dashboard(context, base_url)
-        if not page_ready(page, base_url, timeout_seconds=15):
-            context.close()
-            emit(
-                {
-                    "code": "AUTH_EXPIRED",
-                    "message": "Canvas 登录状态已失效，请重新打开登录窗口。",
-                },
-                3,
+        context = launch_context(playwright, base_url, headless=not interactive)
+        try:
+            page = open_dashboard(context, base_url)
+            page, account = wait_for_account(page, base_url, interactive=interactive, timeout_seconds=180 if interactive else 15)
+            data = extract_data(
+                page,
+                base_url,
+                {"id": str(account["id"]), "name": clean_text(account.get("name"), 160)},
             )
-        account = fetch_json(page, "/api/v1/users/self")
-        data = extract_data(
-            page,
-            base_url,
-            {"id": str(account.get("id")), "name": clean_text(account.get("name"), 160)},
-        )
-        context.close()
+        finally:
+            context.close()
         emit(data)
 
 
@@ -382,16 +441,18 @@ def run_logout() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["login", "sync", "logout"])
-    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    parser.add_argument("--base-url", default=os.environ.get("CANVAS_BASE_URL") or DEFAULT_BASE_URL)
     args = parser.parse_args()
     base_url = args.base_url.rstrip("/")
     try:
         if args.command == "login":
-            run_login(base_url)
+            run_browser_sync(base_url, interactive=True)
         elif args.command == "sync":
-            run_sync(base_url)
+            run_browser_sync(base_url, interactive=False)
         else:
             run_logout()
+    except CanvasError as error:
+        emit({"code": error.code, "message": str(error)}, 3)
     except Exception as error:
         emit(
             {

@@ -6,7 +6,7 @@ const assignments = [
   {
     id: "a1",
     course: "AI & Digital Transformation",
-    code: "COMP6309",
+    code: "AI101",
     title: "个人案例分析报告",
     titleEn: "Individual Case Analysis Report",
     due: "2026-10-30T23:59:00+08:00",
@@ -25,12 +25,12 @@ const assignments = [
       "文件支持 DOC、DOCX 或 PDF"
     ],
     source:
-      "https://canvas.polyu.edu.hk/courses/6309/assignments/26235"
+      "https://canvas.example.edu/courses/101/assignments/301"
   },
   {
     id: "a2",
     course: "Cloud Computing",
-    code: "COMP5421",
+    code: "CS202",
     title: "实验三：容器部署反思",
     titleEn: "Lab 3: Container Deployment Reflection",
     due: "2026-10-31T18:00:00+08:00",
@@ -47,12 +47,12 @@ const assignments = [
       "包含一段个人反思与改进方案",
       "在线提交，无需上传附件"
     ],
-    source: "https://canvas.polyu.edu.hk/courses/5421/assignments/28115"
+    source: "https://canvas.example.edu/courses/202/assignments/302"
   },
   {
     id: "a3",
     course: "Data Mining",
-    code: "COMP5434",
+    code: "DS203",
     title: "测验二：决策树与集成学习",
     titleEn: "Quiz 2: Decision Trees & Ensemble Learning",
     due: "2026-11-03T10:00:00+08:00",
@@ -69,12 +69,12 @@ const assignments = [
       "允许一页 A4 手写笔记",
       "不允许使用生成式 AI 工具"
     ],
-    source: "https://canvas.polyu.edu.hk/courses/5434/quizzes/12088"
+    source: "https://canvas.example.edu/courses/203/quizzes/303"
   },
   {
     id: "a4",
     course: "Business Analytics",
-    code: "COMP5111",
+    code: "BA204",
     title: "小组讨论：预测模型伦理",
     titleEn: "Group Discussion: Ethics of Predictive Models",
     due: "2026-10-27T23:59:00+08:00",
@@ -86,12 +86,12 @@ const assignments = [
     description:
       "阅读指定案例并参与两轮班级讨论。第一轮分析模型偏见来源，第二轮回应至少一位同学的观点。",
     requirements: ["完成 1 条主帖与 2 条回复", "每段至少引用一篇课程阅读", "完成日期为 10 月 27 日"],
-    source: "https://canvas.polyu.edu.hk/courses/5111/discussion_topics/9981"
+    source: "https://canvas.example.edu/courses/204/discussion_topics/304"
   },
   {
     id: "a5",
     course: "AI Ethics",
-    code: "COMP5222",
+    code: "AI205",
     title: "AI Governance 阅读笔记",
     titleEn: "AI Governance Reading Reflection",
     due: "2026-11-08T23:59:00+08:00",
@@ -103,7 +103,7 @@ const assignments = [
     description:
       "阅读课程指定材料并完成一页治理框架对比。请重点关注透明度、审计责任与高风险系统的分类方法。",
     requirements: ["不超过 1,200 字", "包含框架对比表", "提出至少 3 条可执行建议", "提交 PDF"],
-    source: "https://canvas.polyu.edu.hk/courses/5222/assignments/30142"
+    source: "https://canvas.example.edu/courses/205/assignments/305"
   }
 ];
 
@@ -175,8 +175,8 @@ const mails = [
     id: "mail-1",
     source: "PO",
     sourceClass: "",
-    sender: "Prof. Wong Ka Ming",
-    senderEmail: "km.wong@polyu.edu.hk",
+    sender: "Course Instructor",
+    senderEmail: "instructor@campus.example.org",
     subject: "重要：期末项目提交清单",
     subjectEn: "Important: Final Project submission checklist",
     preview:
@@ -191,14 +191,14 @@ const mails = [
       "A quick reminder that the final project submission portal will close on 30 October at 23:59 (HKT). Please use the checklist below before submitting your work.",
       "Check that your report is uploaded as a single DOCX or PDF file, references follow the course guide, and the peer review form is included as an appendix. Late submissions will be handled according to the programme policy.",
       "If you encounter any technical issue, contact me before the deadline and include a screenshot of the error.",
-      "Best regards,\nProf. Wong"
+      "Best regards,\nCourse Instructor"
     ],
     translation: [
       "各位同学：",
       "提醒大家，期末项目提交入口将于 10 月 30 日 23:59（香港时间）关闭。请在提交前按以下清单逐项确认。",
       "请确认报告以单个 DOCX 或 PDF 文件上传，参考文献遵循课程指南，并将同行评审表作为附录一并提交。逾期提交将按课程政策处理。",
       "如果遇到技术问题，请在截止前联系我，并附上错误截图。",
-      "祝好，\nWong 教授"
+      "祝好，\n课程教师"
     ],
     summary: [
       "截止时间：10 月 30 日 23:59，系统将在截止后关闭。",
@@ -212,7 +212,7 @@ const mails = [
     source: "IT",
     sourceClass: "orange",
     sender: "ITS Service Desk",
-    senderEmail: "its@polyu.edu.hk",
+    senderEmail: "its@campus.example.org",
     subject: "计划维护：学习平台短暂不可用",
     subjectEn: "Scheduled maintenance: Learning platforms unavailable",
     preview:
@@ -245,8 +245,8 @@ const mails = [
     id: "mail-3",
     source: "CA",
     sourceClass: "",
-    sender: "COMP5421 Teaching Team",
-    senderEmail: "comp5421@polyu.edu.hk",
+    sender: "CS202 Teaching Team",
+    senderEmail: "cloud-team@campus.example.org",
     subject: "实验三答疑与提交说明",
     subjectEn: "Lab 3 Q&A and submission instructions",
     preview:
@@ -280,7 +280,7 @@ const mails = [
     source: "MS",
     sourceClass: "orange",
     sender: "Microsoft Teams",
-    senderEmail: "noreply@teams.microsoft.com",
+    senderEmail: "calendar@campus.example.org",
     subject: "小组项目会议已添加至你的日历",
     subjectEn: "A group project meeting was added to your calendar",
     preview: "AI Governance 小组将在周四 19:30 开会，Teams 链接已附在日历邀请中。",
@@ -313,8 +313,8 @@ const mails = [
     id: "mail-5",
     source: "LB",
     sourceClass: "",
-    sender: "PolyU Library",
-    senderEmail: "lib@polyu.edu.hk",
+    sender: "Campus Library",
+    senderEmail: "lib@campus.example.org",
     subject: "你的预约书籍现已可取",
     subjectEn: "Your reserved book is ready for collection",
     preview: "你预约的《Designing Machine Learning Systems》现已到馆，请在 11 月 5 日前领取。",
@@ -357,7 +357,7 @@ const state = {
   appConfig: {
     name: "PolyFlow",
     institution: "Your University",
-    version: "0.2.0"
+    version: "1.0.0"
   },
   assignmentFilter: "actionable",
   assignmentQuery: "",
@@ -388,7 +388,7 @@ const state = {
     canvas: {
       configured: false,
       mode: "demo",
-      baseUrl: "https://canvas.polyu.edu.hk",
+      baseUrl: "https://canvas.example.edu",
       bridgeEnabled: false
     }
   },
@@ -619,7 +619,7 @@ function renderHome() {
   const todayEvents = [
     {
       time: "14:30",
-      title: "COMP6309 · 案例工作坊",
+      title: "AI101 · 案例工作坊",
       place: "Online · Zoom",
       assignment: "a1"
     },
@@ -1705,11 +1705,11 @@ function openCalendar() {
             <div class="panel-body" style="padding:9px">
               <div class="agenda-row" data-action="open-assignment" data-id="a1">
                 <span class="agenda-time">10/30</span>
-                <span class="agenda-copy"><strong>个人案例分析报告截止</strong><span>COMP6309 · 23:59</span></span><i></i>
+                <span class="agenda-copy"><strong>个人案例分析报告截止</strong><span>AI101 · 23:59</span></span><i></i>
               </div>
               <div class="agenda-row" data-action="open-assignment" data-id="a2" style="margin-top:8px">
                 <span class="agenda-time">10/31</span>
-                <span class="agenda-copy"><strong>容器部署反思截止</strong><span>COMP5421 · 18:00</span></span><i></i>
+                <span class="agenda-copy"><strong>容器部署反思截止</strong><span>CS202 · 18:00</span></span><i></i>
               </div>
             </div>
           </div>
@@ -1815,7 +1815,7 @@ function openIntegration(type) {
   const title = isCanvas ? "Canvas 一次性授权" : "Outlook 正式接入";
   const heading = isCanvas ? "配置一次，以后自动同步" : "安全读取邮件与日程";
   const description = isCanvas
-    ? "PolyU 已关闭个人 Token。你可以使用本机浏览器登录一次：系统会打开 Chrome，你自行完成 ADFS 与 MFA，之后复用本地会话自动同步，不保存账号密码。"
+    ? "如果学校未开放个人 Token，你可以使用本机浏览器登录一次：系统会打开 Chrome，你自行完成 ADFS 与 MFA，之后复用本地会话自动同步，不保存账号密码。"
     : "Outlook 使用 Microsoft Graph 的 OAuth 2.0 授权。建议只申请 Mail.Read 与 Calendars.Read 权限，并通过服务端完成同步和摘要。";
   const requirements = isCanvas
     ? [
@@ -1883,7 +1883,7 @@ function openIntegration(type) {
                     <label>
                       <span>Canvas 地址</span>
                       <input id="canvas-base-url" type="url" value="${escapeHTML(
-                        state.integrationStatus.canvas.baseUrl || "https://canvas.polyu.edu.hk"
+                        state.integrationStatus.canvas.baseUrl || "https://canvas.example.edu"
                       )}" autocomplete="url">
                     </label>
                     <label>
@@ -1907,7 +1907,7 @@ function openIntegration(type) {
             <strong>${isCanvas ? "为什么不用账号密码？" : "上线前请确认："}</strong>${
               isCanvas
                 ? "自动登录 ADFS 会要求保存你的密码并触发 MFA，页面结构或登录策略变化就会失效。Personal Access Token 可以单独撤销，泄漏影响范围也比 NetPassword 小。"
-                : "向 PolyU IT / 课程教师确认接口访问、数据保留期限、个人邮箱连接范围与第三方服务使用政策。"
+                : "向 学校 IT / 课程教师确认接口访问、数据保留期限、个人邮箱连接范围与第三方服务使用政策。"
             }
           </p>
           <div class="drawer-actions">
@@ -2120,7 +2120,7 @@ async function loginCanvasBridge() {
   const baseUrl =
     document.querySelector("#canvas-base-url")?.value.trim() ||
     state.integrationStatus.canvas.baseUrl ||
-    "https://canvas.polyu.edu.hk";
+    "https://canvas.example.edu";
   state.canvasSync.connecting = true;
   const loginButton = document.querySelector('[data-action="canvas-bridge-login"]');
   if (loginButton) {

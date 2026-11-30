@@ -1,213 +1,91 @@
 # PolyFlow
 
-![PolyFlow 首页：两周截止时间轴、今天最该做的作业、今日日程与未读邮件](screenshots/polyflow-desktop.png)
+**把课程、作业、课件、重点邮件和自己的待办放在一张桌面上。**
 
-一个中文优先的 Canvas / Outlook 学习工作台原型，把作业、课件、邮件与日程放在同一套 Web / PWA 界面中。PolyU 是默认演示配置，Canvas 域名、应用名称和学校名称都可以通过环境变量替换。项目同时提供 DeepSeek 服务端代理：浏览器只调用本站接口，API Key 不会出现在前端代码中。
+PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365. Start the local demo with Node.js, or run a private workspace that you can open on your phone and computer.
 
-当前代码是可开源自托管的开箱即用基础版。每个浏览器会话可以在界面中连接自己的 Canvas，Token 使用 AES-256-GCM 加密后保存在服务器；不需要修改 `.env` 或重启。公开发布前仍需要真实账号系统、数据库和更完整的租户隔离，设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+![浅色首页展示近期截止日期、课程资料、个人待办与全站助手入口](screenshots/polyflow-desktop.png)
 
-## 已实现
+## 两分钟试用
 
-- 响应式桌面网页与手机端底部导航
-- 今日优先级、课程日历、作业详情与完成状态
-- 作业搜索、截止时间筛选、课程资料收藏
-- Outlook 邮件中文翻译切换与三句摘要
-- DeepSeek 重新生成邮件摘要和中文翻译
-- DeepSeek 连接状态与连通性测试
-- Canvas 官方 API 自动同步课程、作业、提交时间与 Attempt 状态
-- Canvas 模块资料同步、启动刷新和 5 分钟自动刷新
-- Outlook 两种本机连接方式：浏览器登录 Outlook 网页版，或读取 Mac 上的“邮件”App / Outlook 桌面版与“日历”
-- 邮件摘要和翻译按需生成并缓存在本机，可选“打开邮件时自动生成”（默认关闭）
-- 本地状态持久化、全局搜索、PWA 离线壳
+需要 Node.js 20 或以上。Vue 已随仓库提供，默认启动直接使用本机回环地址。
 
-没有连接时使用演示数据；连接后，Canvas 作业、提交状态、模块资料，以及 Outlook 邮件和日程会替换为实时数据。所有连接都是只读的，不会修改你的学校账号或邮箱。
-
-| 深色模式 | 手机 | 邮件 |
-| --- | --- | --- |
-| ![深色模式](screenshots/polyflow-desktop-dark.png) | ![手机端](screenshots/polyflow-mobile.png) | ![邮件三句摘要](screenshots/polyflow-inbox.png) |
-
-## 本地运行
-
-需要 Node.js 20 或以上，不需要 `npm install`（项目没有 npm 运行时依赖，Vue 已内置在 `web/vendor/`）：
-
-```bash
+```sh
 git clone https://github.com/clpBlog/polyflow.git
 cd polyflow
-npm start
+node server.mjs
 ```
 
-打开 `http://127.0.0.1:4173`。macOS 上也可以双击 `启动 PolyFlow.command`，它会自动启动服务并打开浏览器。
+打开 <http://127.0.0.1:4173>，先用演示数据体验「今日概览」，再点一条作业看详情。在下一次启动时使用 `DEEPSEEK_MOCK=1 node server.mjs`，还可以用模拟回答体验来源跳转和「加入待办」。macOS 用户也可双击 `启动 PolyFlow.command`。
 
-运行测试：`npm run check && npm test`（离线运行，不需要真实账号）。
+要连接自己的学校，首次运行 `(umask 077 && cp -n .env.example .env.local)`。填写 `CANVAS_BASE_URL`，例如学校 Canvas 的实际 HTTPS 根地址，然后重启 Node 服务。在同一文件中可以修改应用名称 `APP_NAME` 和学校名称 `APP_INSTITUTION`。需要真实翻译或问答时，填写 `DEEPSEEK_API_KEY` 并关闭模拟模式。[环境变量模板](.env.example)
 
-### Docker
+## 在工作台可以做什么
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+| | |
+|---|---|
+| **全局问问助手**　从任意页面按 `⌘J` 或 `Ctrl+J`，例如问「这门课有哪些讲义，这周要交什么？」。可选全部工作台、当前页面优先、学习或生活范围。回答会引用已有记录，来源可点击，建议可一键加入个人待办。 | **邮件轻读**　将邮件按「需要处理 / 值得关注 / 可略过」整理成简报，为选中正文生成全文翻译，或围绕所选邮件连续提问。支持手动粘贴、JSON 导入导出。启用私服 Chrome 后可扫描 Outlook 列表、读取当前邮件。 |
+| **中英文切换**　顶部「中 / EN」即时切换界面。配置 DeepSeek 后，后台批量翻译课程、作业、模块、课件和待办标题。首次翻译完成前显示原文，之后直接使用持久化缓存。 | **从截止日期回到材料**　在首页和日历看到待办与日程，按课程筛选作业、测验及模块课件。工作台内可以勾选完成、收藏课件，并保留学校报告的提交状态。 |
 
-默认只映射到本机 `127.0.0.1:4173`。在有身份认证和每个用户独立凭据存储之前，不要把当前单账号版本直接公开到互联网。
+| 深色首页 | 问问工作台助手 |
+|---|---|
+| ![深色主题的今日概览](screenshots/polyflow-desktop-dark.png) | ![助手根据渠道给出来源并建议新增待办](screenshots/polyflow-copilot.png) |
+| **邮件轻读工作台** | **手机端 PWA** |
+| ![邮件资料库与简报、翻译、问答工作区](screenshots/polyflow-mail-reader.png) | <img src="screenshots/polyflow-mobile.png" alt="手机首页与底部导航" width="240"> |
 
-### 启用 DeepSeek
+[查看英文界面截图](screenshots/polyflow-inbox.png)
 
-1. 从 DeepSeek 控制台创建 API Key。
-2. 复制环境变量模板：
+## 选择数据来源
 
-```bash
-cp .env.example .env.local
-```
+所有学校连接都只读。先选择可用的来源，再到「连接与设置」完成连接。学校要求重新验证时，在学校或微软的官方登录页面完成验证。
 
-3. 在 `.env.local` 中填写 `DEEPSEEK_API_KEY`。
-4. 正常启动；服务会自动读取 `.env.local`：
+| 来源 | 适合的情形 | 可以同步 |
+|---|---|---|
+| 本机浏览器会话 | 电脑装有 Chrome，可在学校登录页面完成验证 | Canvas 课程、作业、提交状态、模块资料；Outlook 网页收件箱、重点邮件与日历 |
+| Canvas API Token 或学校 OAuth | 学校允许个人令牌，或管理员已签发 API Developer Key | 课程、作业、提交状态与模块课件 |
+| Canvas Calendar Feed | Canvas 日历提供私人订阅地址 | 截止日期与课程活动；作业要求和文件仍需其他来源 |
+| Microsoft Graph | 学校允许委托授权 | 收件箱中旗标或高重要性的邮件 |
+| macOS 邮件与日历 | 已在 Apple 邮件或支持 AppleScript 的旧版 Outlook 中收信 | 本机邮件和重点标记，EventKit 提供日历日程 |
+| 私人服务器 Chrome | 准备常开的 Ubuntu 主机，在服务器的私人窗口登录学校 | Canvas 作业及可见模块课件、已筛选的 Outlook 重点邮件，以及邮件轻读的扫描与正文读取 |
 
-```bash
-npm start
-```
+本机浏览器桥接另需 Python 3 和 Chrome。运行以下命令，重启工作台后在「连接与设置」选择浏览器登录。macOS 系统邮件连接独立使用系统工具，首次读取需要授予自动化或日历权限。
 
-也可以直接设置临时环境变量：
-
-```bash
-DEEPSEEK_API_KEY=sk-... npm start
-```
-
-`.env.local` 已被 `.gitignore` 排除，不要提交、截图或发给他人。也可以显式使用 `node --env-file=.env.local server.mjs`。若只是检查交互而不消耗额度：
-
-```bash
-DEEPSEEK_MOCK=1 node server.mjs
-```
-
-## DeepSeek 接口
-
-| 接口 | 用途 |
-| --- | --- |
-| `GET /api/integrations/status` | 返回是否已配置密钥、当前模型与演示模式 |
-| `POST /api/ai/translate` | 英文邮件翻译为简体中文，返回 JSON |
-| `POST /api/ai/summarize` | 生成严格的行动、时间、风险三句摘要 |
-| `POST /api/ai/test` | 测试连通性 |
-
-所有 AI 请求都经过输入长度校验、同源限制和简单的每分钟速率限制。正式部署时还应增加身份认证、持久化限流、审计与用量预算。
-
-## 自动同步 Canvas
-
-PolyU 当前禁止学生自行生成 Personal Access Token，因此本地版本提供“本机浏览器会话桥接”：
-
-```bash
+```sh
 python3 -m venv .venv
-.venv/bin/pip install -r bridge/requirements.txt
-npm start
+.venv/bin/python -m pip install -r bridge/requirements.txt
 ```
 
-进入“连接与设置 → Canvas”，点击“使用本机浏览器登录”。PolyFlow 会打开一个独立的 Chrome 窗口：
+在服务器设置学校授权时，Canvas 应用使用回调路径 `/api/integrations/canvas/oauth/callback`，Microsoft Entra 使用 Web 回调路径 `/api/integrations/outlook/graph/callback`，两者均接在自己的完整 HTTPS 来源之后。Graph 申请委托读取权限 `Mail.Read` 及续期权限 `offline_access`。如果使用私人日历订阅，只将 Calendar Feed 交给自己的工作台。[授权与连接细节](docs/ARCHITECTURE.md)
 
-1. 你在 PolyU ADFS 官方页面自行输入账号、密码和 MFA。
-2. 登录成功后页面会自动同步并关闭临时浏览器。
-3. 后续同步复用本机 `.data/canvas-profile` 中的浏览器会话。
-4. 页面保持打开时每 5 分钟同步，也可以点击“同步 Canvas”。
+## 在手机和电脑间共用
 
-桥接不会把 NetPassword 保存到应用数据库。它只在已登录页面内读取 Canvas 同源数据，因此能适应 PolyU 禁用个人 Token 的设置。桥接默认只在本机监听 `127.0.0.1` 时启用；不要在生产服务器或公网 Docker 容器中开启 `CANVAS_BRIDGE_ENABLED=1`。
+私人服务器为一位使用者提供双语登录页。两端登录相同网址即可共用待办、完成标记、收藏、语言偏好和助手对话。网页打开或重新获得焦点时会刷新相关状态，重新打开助手会载入已保存的对话。在「连接与设置」输入当前密码即可修改工作台账号或密码。手机可以将 HTTPS 页面添加到主屏幕。
 
-如果学校允许 Personal Access Token，也可以展开备用方式填写。Token 会绑定到随机 HttpOnly 会话，并使用 AES-256-GCM 加密后保存。管理员仍可用 `CANVAS_API_TOKEN` / `CANVAS_BASE_URL` 配置共享兼容模式，但不建议在多人环境中使用。
+**Docker Compose** 适合使用 Token、OAuth、订阅或接收本机推送。准备解析到自己的域名和 HTTPS 证书，以下示例使用 `planner.example.com`。
 
-系统随后会自动同步：
+1. 首次在仓库根目录执行 `(umask 077 && cp -n .env.example .env)`。
+2. 编辑 `.env`，将 `POLYFLOW_PUBLIC_ORIGIN` 设为 `https://planner.example.com`，填写至少 16 个字符的初始 `POLYFLOW_OWNER_PASSWORD`。默认账号为 `polyflow`。将示例域名替换为自己的地址，按需填写学校域名和集成凭据。
+3. 启动服务并检查本机健康状态。
 
-- 活跃课程
-- 作业名称、说明、截止时间与分值
-- 真实 `submitted_at`、提交状态与 Attempt 次数
-- Canvas 模块中的资料入口
+   ```sh
+   docker compose up -d --build
+   docker compose ps
+   curl -fsS http://127.0.0.1:4173/healthz
+   ```
 
-服务端缓存 Canvas 数据 5 分钟。网页启动时自动同步一次，页面保持打开时每 5 分钟刷新；“同步 Canvas”按钮可以强制刷新。`GET /api/canvas/sync?refresh=1` 是强制刷新接口。
+4. 把 HTTPS 站点反向代理到 `127.0.0.1:4173`。使用 Nginx 时，复制仓库的站点示例，替换域名和已有证书路径，运行 `nginx -t` 后重载。浏览器打开自己的 HTTPS 地址并登录。持久化数据在 Compose 命名卷 `polyflow-data` 的 `/app/.data`。备份整个卷并妥善保管配置。[Nginx 站点示例](deploy/systemd/polyflow.nginx.example)
 
-不会使用账号密码自动登录 ADFS，也不会替你点击提交。原因是：
+**Ubuntu 与 systemd** 提供独立服务账号、版本目录、Nginx 配置，以及可选的服务器 Chrome / noVNC 私人桌面。远程浏览器与工作台使用不同的系统账号，首次登录由使用者在私人桌面上完成。[Ubuntu 安装、浏览器配置与更新指南](deploy/systemd/README.md)
 
-- 应用不接收或保存 NetPassword，密码和 MFA 只输入到官方登录页。
-- 登录窗口首轮由用户完成，系统只复用本机浏览器会话。
-- 数据通过 Canvas 同源 JSON 读取，不依赖页面上的单个按钮或表格布局。
-- 浏览器桥接只用于本机，不能作为公共云服务替所有用户保存学校密码。
+如果主要在 Mac 同步，可在两台机器配置相同的独立 `POLYFLOW_SYNC_KEY`，仅在 Mac 设置 `POLYFLOW_REMOTE_URL` 为工作台 HTTPS 来源。私服收到经过校验的课程或重点邮件快照后，两端即可查看。可按自己的使用方式单独启用一种来源。[数据与凭据的保存方式](SECURITY.md)
 
-要让所有用户打开网页就能跨设备同步，仍应向 PolyU IT / Canvas 管理员申请正式 OAuth 接入。
+## 开发与许可
 
-## 连接 Outlook
+从仓库根目录运行以下检查。测试使用临时数据和模拟服务，打包工具会在临时目录解包并实际启动私人服务器，核对健康检查、未登录访问和 Vue 静态资源。
 
-进入“连接与设置 → Outlook → 连接 Outlook”，两种方式任选其一。两种都只在本机运行、只读，邮件不会上传到任何服务器；只有你点“生成摘要”或“翻译”时，那一封邮件才会发给 DeepSeek。
-
-### 方式一：浏览器登录 Outlook 网页版
-
-和 Canvas 桥接相同：PolyFlow 用 `bridge/outlook_bridge.py` 打开一个独立的 Chrome 窗口，你在微软或学校的官方页面登录并完成 MFA，之后复用 `.data/outlook-profile` 里的浏览器会话，读取最新 40 封收件箱邮件（前 25 封含正文）和未来三周的日历。依赖与 Canvas 桥接相同（`.venv` + `bridge/requirements.txt`）。
-
-- 兼容旧版（`outlook.office.com`，cookie 认证）和 2025 年起的新版（`outlook.cloud.microsoft`，页面内的临时令牌）。桥接会复用页面自己请求时带的认证头，只保存在内存里，不写入磁盘。
-- 读取方式是 Outlook 网页版自己调用的 `/owa/service.svc` JSON 接口。它**没有公开文档**，微软改版后可能失效，届时界面会显示“可能是微软改了接口”。
-- 排查时可以单独运行：`.venv/bin/python bridge/outlook_bridge.py sync --debug`，原始返回会打印到 stderr。
-- 世纪互联版等其他地址可用 `OUTLOOK_BASE_URL` 指定。
-
-### 方式二：读取这台 Mac 上的邮件 App（仅 macOS）
-
-如果你已经在 Mac 的“邮件”App 或 Outlook 桌面版（旧版）里收学校邮件，PolyFlow 用系统自带的 `osascript` 运行 `bridge/mac_mail.js` 读取本机已同步的邮件，日程通过 EventKit 读取“日历”App 中的所有账户（会展开重复课程）。不需要再登录，也不依赖网页接口。
-
-- 第一次读取时 macOS 会询问是否允许“终端”（或启动 PolyFlow 的程序）控制“邮件”/ Outlook、访问日历。若误点了拒绝，到“系统设置 → 隐私与安全性 → 自动化 / 日历”中重新允许。
-- 新版 Outlook for Mac 不支持 AppleScript，需在 Outlook 菜单中关闭“新版 Outlook”，或改用“邮件”App / 方式一。
-- 可以单独测试：`osascript -l JavaScript bridge/mac_mail.js mail`（或 `outlook`）。
-
-### 多用户部署（未来）
-
-上面两种方式都依赖本机浏览器或本机 App，不适合公共服务器。要做成多人可用的服务，建议采用 BFF（Backend for Frontend）架构：
-
-1. `polyflow-api` 服务端保存 Canvas 访问令牌和 Microsoft OAuth refresh token。
-2. Outlook 通过 Microsoft Entra 注册应用，仅申请 `Mail.Read` 与 `Calendars.Read` 权限。
-3. Canvas 使用学校允许的 API 访问方式按课程范围读取作业、模块和文件元数据。
-4. 服务端从 Canvas / Graph 拉取数据、去重并生成统一模型，再提供给前端。
-5. DeepSeek 只接收完成业务所需的最少文本；在发给第三方模型前确认学校的数据分类、跨境传输与日志保留政策。
-6. 提供“撤销连接”和“清除缓存”入口，并记录用量、错误与预算上限。
-
-不要把 Canvas Token、Microsoft Client Secret 或 DeepSeek API Key 放进浏览器代码、URL 或公开仓库。
-
-## 界面（Vue 3）
-
-新版界面在 `web/` 目录，用 Vue 3（`web/vendor/` 内置 3.5.40 浏览器版）以原生 ES 模块运行，不需要 `npm install`，也没有构建步骤：改完 `web/src` 里的文件刷新浏览器即可。
-
-- 首页：两周截止时间轴、今天最该做的一件事、今日日程与未读邮件摘要
-- 作业按“已逾期 / 今天 / 明天 / 本周内 / 之后”分组；资料按课程颜色区分
-- 支持浅色、深色和跟随系统；桌面与手机布局；`⌘K` 或 `/` 打开全局搜索
-- 演示数据的日期相对今天生成，任何时候打开都是“最近”的样子
-
-`server.mjs` 默认服务 `web/`。需要临时切回旧版单文件界面时：`POLYFLOW_UI=legacy npm start`。
-
-```text
-web/index.html            Vue 入口与 import map
-web/src/main.js           启动、路由、自动同步
-web/src/store.js          全局状态、Canvas / DeepSeek 接口调用
-web/src/demo.js           演示数据
-web/src/views/            今日、作业、资料、邮件、设置五个页面
-web/src/components/       截止时间轴、作业行、资料卡、弹窗等组件
-web/styles/app.css        设计变量与全部样式
-web/vendor/               Vue 运行时（MIT 许可）
+```sh
+npm run check && npm test
+python3 deploy/systemd/package_browser.py
 ```
 
-## 文件结构
-
-```text
-index.html           旧版应用外壳（POLYFLOW_UI=legacy 时使用）
-styles.css           桌面与手机端视觉样式
-app.js               演示数据、页面渲染、Canvas 同步与交互
-server.mjs           静态服务器、Canvas / DeepSeek 代理与限流
-manifest.webmanifest PWA 元数据
-sw.js                离线壳缓存
-.env.example         DeepSeek 环境变量模板
-Dockerfile           可自托管镜像
-docs/ARCHITECTURE.md 多用户与开源部署架构
-SECURITY.md          安全边界和部署限制
-```
-
-## 上线前检查
-
-- 向 PolyU IT 与课程教师确认第三方 AI、邮件和课程数据的连接范围。
-- 配置 HTTPS、身份认证、CSRF 防护与会话安全。
-- 为 DeepSeek 设置独立预算和用量告警，并关闭不必要的原文日志。
-- 接入真实 Canvas / Graph 前，用真实数据类型完成隐私影响评估。
-- 完成 `docs/ARCHITECTURE.md` 中的多用户改造清单。
-
-## 许可证
-
-代码以 [MIT License](LICENSE) 发布。`web/vendor/` 中的 Vue.js 同为 MIT 许可。
-
-`assets/polyu-logo.png` 与 `web/assets/polyu-logo.png` 是香港理工大学的校徽，属于其所有者的商标，**不在 MIT 授权范围内**，仅用于标识默认的演示配置。本项目与香港理工大学没有隶属或背书关系。Fork 或再发布时请替换为你自己的图标。
+项目代码使用 MIT 许可证。第三方组件保留自己的版权说明。[许可证](LICENSE) · [贡献指南](CONTRIBUTING.md) · [架构](docs/ARCHITECTURE.md) · [安全政策](SECURITY.md)

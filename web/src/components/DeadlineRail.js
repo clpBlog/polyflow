@@ -1,63 +1,31 @@
 import { computed } from "vue";
-import { state, open, isAttendance, isResolved, isUrgent } from "../store.js";
-import { addDays, dayKey, fromDayKey, fmt, courseColor, hkParts } from "../utils.js";
-
-const SPAN = 14;
+import Icon from "./Icon.js";
+import { go, open } from "../store.js";
+import { scheduleByDay } from "../schedule.js";
+import { addDays, dayKey, fmt, fromDayKey } from "../utils.js";
 
 export default {
+  components: { Icon },
   setup() {
     const days = computed(() => {
       const today = dayKey(new Date());
-      return Array.from({ length: SPAN }, (_, i) => {
+      return Array.from({ length: 14 }, (_, i) => {
         const key = addDays(today, i);
-        const date = fromDayKey(key);
-        const { d, wd } = hkParts(date);
-        const items = state.assignments
-          .filter((a) => a.due && !isAttendance(a) && dayKey(a.due) === key)
-          .sort((a, b) => new Date(a.due) - new Date(b.due));
-        const events = state.events.filter((e) => e.date === key);
-        return {
-          key,
-          d,
-          wd: i === 0 ? "今天" : i === 1 ? "明天" : fmt.weekday.format(date),
-          weekend: wd === 0 || wd === 6,
-          today: i === 0,
-          monthStart: d === 1 && i > 0,
-          month: fmt.short.format(date).split("/")[0],
-          items,
-          events
-        };
+        const entries = scheduleByDay.value.get(key) || [];
+        return { key, number: Number(key.slice(-2)), weekday: i ? fmt.weekday.format(fromDayKey(key)) : "今天",
+          due: entries.filter(e => e.kind === "due" && !e.done), tasks: entries.filter(e => e.kind === "task" && !e.done) };
       });
     });
-    const later = computed(() => {
-      const last = addDays(dayKey(new Date()), SPAN - 1);
-      return state.assignments.filter((a) => a.due && !isAttendance(a) && !isResolved(a) && dayKey(a.due) > last).length;
-    });
-    return { days, later, open, isResolved, isUrgent, courseColor, time: (iso) => fmt.time.format(new Date(iso)) };
+    return { days, go, open, count: computed(() => days.value.reduce((sum, day) => sum + day.due.length, 0)) };
   },
   template: /* html */ `
-    <section class="rail" aria-label="未来两周截止时间">
-      <div class="rail-track">
-        <div v-for="day in days" :key="day.key" class="rail-day"
-          :class="{ today: day.today, weekend: day.weekend, 'month-start': day.monthStart }">
-          <div class="rail-date">
-            <span>{{ day.wd }}</span>
-            <strong>{{ day.d }}</strong>
-            <em v-if="day.monthStart">{{ day.month }}月</em>
-          </div>
-          <div class="rail-events" v-if="day.events.length" :title="day.events.map(e => e.time + ' ' + e.title).join('\\n')">
-            <i v-for="e in day.events" :key="e.id" :style="{ background: courseColor(e.course) }"></i>
-          </div>
-          <div class="rail-pins">
-            <button v-for="a in day.items" :key="a.id" type="button" class="pin"
-              :class="{ resolved: isResolved(a), hot: isUrgent(a) }"
-              :style="{ '--course': courseColor(a.course) }" @click="open('assignment', a.id)">
-              <span class="pin-time">{{ time(a.due) }}</span>
-              <span class="pin-title">{{ a.title }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-      <p v-if="later" class="rail-later">两周之后还有 {{ later }} 项</p>
+    <section class="dash-panel dash-rail" :aria-label="$t('未来 14 天时间轴')">
+      <header class="dash-panel-head"><h2><Icon name="calendar"/>{{ $t('未来 14 天时间轴') }}</h2><span class="dash-subtle">{{ $t('{0} 项作业截止', count) }}</span></header>
+      <div class="rail-scroll"><div class="dash-rail-days"><div v-for="(d,i) in days" :key="d.key" class="dash-rail-day" :class="{current:i===0}">
+        <button type="button" class="rail-day-open" :aria-label="$t('查看 '+d.key+' 的日历')" @click="go('calendar',{date:d.key})"><small>{{ $t(d.weekday) }}</small><strong>{{ $t(d.number) }}</strong></button>
+        <button v-for="e in d.due.slice(0,2)" type="button" class="rail-assignment" :title="$t(e.title)" @click="open('assignment',e.id)">{{ $t(e.title) }}</button>
+        <button v-if="d.tasks.length || d.due.length>2" type="button" class="rail-markers" :aria-label="$t('查看 '+d.key+' 的全部安排')" @click="go('calendar',{date:d.key})"><i v-for="t in d.tasks.slice(0,3)" :key="t.key" :title="$t(t.title)"></i><small v-if="d.due.length>2">{{ $t('+{0}', d.due.length-2) }}</small></button>
+      </div></div></div>
+      <p class="planner-legend"><span class="legend-due">{{ $t('作业截止') }}</span><span class="legend-task">{{ $t('个人待办') }}</span></p>
     </section>`
 };
