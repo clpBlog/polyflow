@@ -2,6 +2,8 @@ import { encryptCredential, decryptCredential } from "./server/credential-crypto
 import { ApiError, readJson, sendJson } from "./server/http.mjs";
 import { createServer } from "node:http";
 import { createMailReader, mockMailEnvelope } from "./server/mail-reader.mjs";
+import { createMaterialViewer, mockMaterialSummaryEnvelope } from "./server/material-viewer.mjs";
+import { createGradebook } from "./server/gradebook.mjs";
 import { createWorkspaceCopilot, mockCopilotEnvelope } from "./server/workspace-copilot.mjs";
 import { createTranslations } from "./server/translations.mjs";
 import { createPrivateServer } from "./server/private-server.mjs";
@@ -70,11 +72,22 @@ const DATA_ROOT = resolve(ROOT, ".data");
 const featureDirectory = PRIVATE_MODE ? resolve(DATA_ROOT, "private") : DATA_ROOT;
 const translations = createTranslations({ directory: featureDirectory, configured: deepseekStatus.configured, complete: callDeepSeek });
 const mailReader = createMailReader({ directory: featureDirectory, browserSocket: process.env.POLYFLOW_BROWSER_SOCKET, complete: callDeepSeek });
+const materialViewer = createMaterialViewer({
+  directory: featureDirectory,
+  privateMode: PRIVATE_MODE,
+  canvasBaseUrl: CANVAS_BASE_URL,
+  canvasToken: CANVAS_API_TOKEN,
+  browserSocket: process.env.POLYFLOW_BROWSER_SOCKET,
+  complete: callDeepSeek
+});
+const gradebook = createGradebook({ directory: featureDirectory });
 const copilot = createWorkspaceCopilot({ directory: featureDirectory, privateMode: PRIVATE_MODE,
   canvasBaseUrl: CANVAS_BASE_URL, getKey: getEncryptionKey, complete: callDeepSeek });
 async function handleFeatures(req, res, path, options) {
   if (path === "/api/translations" || path === "/api/ai/translate-batch") await translations.handle(req, res, path);
+  else if (path === "/api/gradebook") await gradebook.handle(req, res, path);
   else if (path.startsWith("/api/mail-reader/")) await mailReader.handle(req, res, path);
+  else if (path.startsWith("/api/materials/")) await materialViewer.handle(req, res, path, { ...options, localMaterials: undefined });
   else if (path.startsWith("/api/copilot/")) await copilot.handle(req, res, path, options);
   else return false;
   return true;
@@ -632,6 +645,7 @@ function parseJsonContent(content) {
 async function callDeepSeek(messages, options = {}) {
   if (DEEPSEEK_MOCK) {
     if (options.task === "workspace-copilot") return mockCopilotEnvelope(messages);
+    if (options.task === "material-summary") return mockMaterialSummaryEnvelope(messages);
     if (options.task?.startsWith("reader-")) return mockMailEnvelope(messages, options.task);
     if (options.task === "workspace-translations") {
       return JSON.stringify({ items: JSON.parse(messages.at(-1).content).map(({ id, text }) => ({ id, zh: text, en: text })) });

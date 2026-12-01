@@ -1,6 +1,8 @@
 import https from "node:https";
+import { setTimeout as delay } from "node:timers/promises";
 import { ApiError } from "./http.mjs";
 
+const loginChallenges = new WeakMap();
 export const MAX_MATERIAL_BYTES = 35 * 1024 * 1024;
 export const materialBrowserMessages = Object.freeze({
   CANVAS_BROWSER_LOGIN_REQUIRED: "学校要求重新验证。请在服务器 Chrome 完成登录，再重新打开资料。",
@@ -275,17 +277,30 @@ export async function fetchCanvasMaterial(browser, canvasOrigin, input, authOrig
   }
 
   const page = await browser.defaultBrowserContext().newPage({ background: true });
+  let keepLogin = false;
+  async function waitIfSigningIn(timeoutMs = 8000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline && signInPage(page.url(), origin, authOrigin)) {
+      const remain = Math.max(200, deadline - Date.now());
+      let timedOut = false;
+      await page.waitForFunction(
+        campus => location.origin === campus && !/^\/(login|saml2)(\/|$)/i.test(location.pathname),
+        { timeout: remain, polling: 160 },
+        origin
+      ).then(h => h.dispose()).catch(err => {
+        if (err?.name === "TimeoutError") timedOut = true;
+      });
+      if (timedOut || !signInPage(page.url(), origin, authOrigin)) break;
+      await delay(150);
+    }
+    if (signInPage(page.url(), origin, authOrigin)) {
+      throw materialFailure("CANVAS_BROWSER_LOGIN_REQUIRED");
+    }
+  }
   try {
     await page.goto(`${origin}/courses/${courseId}`, { waitUntil: "domcontentloaded", timeout: 16_000 });
     if (signInPage(page.url(), origin, authOrigin)) {
-      await page.waitForFunction(
-        campus => location.origin === campus && !/^\/(login|saml2)(\/|$)/i.test(location.pathname),
-        { timeout: 5000, polling: 160 },
-        origin
-      ).then(h => h.dispose()).catch(() => {});
-      if (signInPage(page.url(), origin, authOrigin)) {
-        throw materialFailure("CANVAS_BROWSER_LOGIN_REQUIRED");
-      }
+      await waitIfSigningIn(9000);
     }
 
     let resolved = await page.mainFrame().isolatedRealm().evaluate(resolveInCanvas, {
@@ -295,7 +310,7 @@ export async function fetchCanvasMaterial(browser, canvasOrigin, input, authOrig
     if (!resolved || resolved.kind === "dom_fallback") {
       await page.goto(target.href, { waitUntil: "domcontentloaded", timeout: 16_000 });
       if (signInPage(page.url(), origin, authOrigin)) {
-        throw materialFailure("CANVAS_BROWSER_LOGIN_REQUIRED");
+        await waitIfSigningIn(6000);
       }
       if (new URL(page.url()).origin !== origin) {
         return { kind: "external", externalUrl: page.url(), title: "" };
@@ -328,7 +343,20 @@ export async function fetchCanvasMaterial(browser, canvasOrigin, input, authOrig
         size: downloaded.buffer.length
       }
     };
+  } catch (error) {
+    if (error?.code === "CANVAS_BROWSER_LOGIN_REQUIRED" || signInPage(page.url(), origin, authOrigin)) {
+      const prior = loginChallenges.get(browser);
+      const existing = (await browser.pages().catch(() => [])).some(other =>
+        other !== page && signInPage(other.url(), origin, authOrigin) &&
+        (other === prior || (authOrigin && URL.canParse(other.url()) && new URL(other.url()).origin === authOrigin))
+      );
+      if (!existing) {
+        loginChallenges.set(browser, page);
+        keepLogin = true;
+      }
+    }
+    throw error;
   } finally {
-    await page.close().catch(() => {});
+    if (!keepLogin) await page.close().catch(() => {});
   }
 }

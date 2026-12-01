@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ApiError } from "./http.mjs";
 
@@ -14,7 +15,8 @@ function signInPage(href, origin, authOrigin) {
   if (!url) return false;
   if (url.protocol !== "https:" || url.username || url.password) return false;
   if (url.origin === origin) return /^\/(?:login|saml2)(?:\/|$)/.test(url.pathname);
-  return [authOrigin, "https://login.microsoftonline.com", "https://login.windows.net"].includes(url.origin);
+  if ([authOrigin, "https://login.microsoftonline.com", "https://login.windows.net"].includes(url.origin)) return true;
+  return /login\.microsoftonline\.com|duosecurity\.com|shibboleth|adfs|connect\.polyu\.edu\.hk|idp\./i.test(url.hostname);
 }
 
 // Executed by Chrome on one fixed school page. Only inspect the rendered course
@@ -287,10 +289,22 @@ export async function readCanvasCourses(browser, canvasOrigin, authOrigin = proc
   const unavailableMaterialCourseIds = new Set();
   async function navigate(target, courseId = null) {
     const res = await page.goto(target, { waitUntil: "domcontentloaded", timeout: budget(14000) });
-    // The institution can complete its normal SSO redirect in this same browser profile.
+    // The institution can complete its normal multi-hop SSO redirect in this same browser profile.
     if (signInPage(page.url(), origin, authOrigin)) {
-      await page.waitForFunction((campus) => location.origin === campus && !/^\/(login|saml2)(\/|$)/.test(location.pathname),
-        { timeout: budget(5000), polling: 160 }, origin).then(handle => handle.dispose()).catch(() => {});
+      const ssoDeadline = Date.now() + budget(6000);
+      while (Date.now() < ssoDeadline && signInPage(page.url(), origin, authOrigin)) {
+        const remain = Math.max(200, ssoDeadline - Date.now());
+        let timedOut = false;
+        await page.waitForFunction(
+          (campus) => location.origin === campus && !/^\/(login|saml2)(\/|$)/.test(location.pathname),
+          { timeout: remain, polling: 160 },
+          origin
+        ).then(handle => handle.dispose()).catch(err => {
+          if (err?.name === "TimeoutError") timedOut = true;
+        });
+        if (timedOut || !signInPage(page.url(), origin, authOrigin)) break;
+        await delay(150);
+      }
       if (signInPage(page.url(), origin, authOrigin)) throw loginRequired();
     }
     const current = new URL(page.url());
