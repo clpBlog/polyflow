@@ -20,13 +20,14 @@ const fields = {
   assignments: ["id", "courseId", "title", "titleEn", "course", "code", "category", "due", "submissionState", "isSubmitted", "summary"],
   materials: ["id", "courseId", "title", "course", "code", "type", "moduleName", "meta", "source"],
   personalTasks: ["id", "title", "date", "priority", "course", "done"],
+  personalSchedule: ["id", "title", "date", "start", "end", "course", "note", "done"],
   events: ["id", "title", "course", "time", "date", "start", "end", "place"],
   mails: ["id", "subject", "sender", "receivedAt", "preview", "body", "summary", "flagged", "important"]
 };
 
 // Send bounded, explicit fields to the local connector. Browser storage, credentials,
 // private HTML and unrelated mail content never enter the local request by accident.
-export function projectLocalContext(state, tasks, scope) {
+export function projectLocalContext(state, tasks, scope, schedule = []) {
   const context = {}, names = new Set();
   const rowsByKind = {};
   if (scope !== "life") {
@@ -36,7 +37,10 @@ export function projectLocalContext(state, tasks, scope) {
   }
   if (scope !== "study") {
     Object.assign(rowsByKind, {
-      personalTasks: tasks, events: [...state.events, ...state.canvasEvents], mails: state.mails.filter(m => m.flagged || m.important)
+      personalTasks: tasks,
+      ...(schedule.length ? { personalSchedule: schedule } : {}),
+      events: [...state.events, ...state.canvasEvents],
+      mails: state.mails.filter(m => m.flagged || m.important)
     });
   }
   const encoder = new TextEncoder();
@@ -87,13 +91,19 @@ export async function suggestionTaskId(messageId, index) {
   return Array.from(new Uint8Array(digest).slice(0, 16), b => b.toString(16).padStart(2, "0")).join("");
 }
 
+export async function suggestionScheduleId(messageId, index) {
+  const value = new TextEncoder().encode("polyflow-copilot-schedule/" + messageId + "/" + index);
+  const digest = await crypto.subtle.digest("SHA-256", value);
+  return Array.from(new Uint8Array(digest).slice(0, 16), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 function uuid() { return crypto.randomUUID(); }
 
 // A pending answer survives an uncertain write. Its stable message IDs let us
 // recognize a completed PUT without asking the model or creating a second turn.
-export function createConversation({ request, route, language, context, addTask, nextId = uuid }) {
+export function createConversation({ request, route, language, context, addTask, addSchedule, nextId = uuid }) {
   const model = reactive({
-    revision: -1, scope: "all", messages: [], draft: "", busy: "", failure: "", notice: "", pending: null
+    revision: -1, scope: "all", messages: [], draft: "", busy: "", failure: "", notice: "", lastScheduleDate: "", pending: null
   });
   let controller;
   function apply(data) {
@@ -164,8 +174,11 @@ export function createConversation({ request, route, language, context, addTask,
       const result = await request(endpoint + "ask", { method: "POST", body, signal: abort.signal });
       if (abort.signal.aborted) throw abort.signal.reason;
       if (!result?.answer?.trim()) throw new Error("INVALID_COPILOT_ANSWER");
-      model.pending.reply = { id: nextId(), role: "assistant", content: result.answer, scope,
-        sources: result.sources || [], suggestedTasks: result.suggestedTasks || [] };
+      model.pending.reply = {
+        id: nextId(), role: "assistant", content: result.answer, scope,
+        sources: result.sources || [], suggestedTasks: result.suggestedTasks || [],
+        ...(result.suggestedSchedule?.length ? { suggestedSchedule: result.suggestedSchedule } : {})
+      };
       await persistTurn();
     } catch (error) {
       if (abort.signal.aborted) {
@@ -235,6 +248,40 @@ export function createConversation({ request, route, language, context, addTask,
     } catch (error) { report(error, "task"); }
     finally { model.busy = ""; }
   }
+  async function addScheduleSuggestions(message, indices) {
+    const raw = Array.isArray(indices) ? indices : [indices];
+    const targets = [...new Set(raw)].filter(i => Number.isInteger(i) && message.suggestedSchedule?.[i] && !message.suggestedSchedule[i].added);
+    if (!targets.length || !addSchedule || model.busy || model.pending) return false;
+    model.busy = "schedule";
+    model.failure = model.notice = "";
+    try {
+      const added = new Set();
+      let firstDate = "";
+      for (const index of targets) {
+        const item = message.suggestedSchedule[index];
+        const requestId = await suggestionScheduleId(message.id, index);
+        if (await addSchedule(item, requestId)) {
+          added.add(index);
+          if (!firstDate && item.date) firstDate = item.date;
+        }
+      }
+      if (!added.size) return false;
+      await read();
+      const current = model.messages.find(m => m.id === message.id);
+      if (current?.suggestedSchedule?.length) {
+        const changed = current.suggestedSchedule.some((item, n) => added.has(n) && !item.added);
+        if (changed) {
+          const next = model.messages.map(m => m.id !== current.id ? m : { ...m,
+            suggestedSchedule: m.suggestedSchedule.map((item, n) => added.has(n) ? { ...item, added: true } : item) });
+          await write(next);
+        }
+      }
+      model.lastScheduleDate = firstDate;
+      model.notice = "scheduleAdded";
+      return true;
+    } catch (error) { report(error, "schedule"); return false; }
+    finally { model.busy = ""; }
+  }
   function stop() { if (model.busy === "ask") controller?.abort(); }
-  return { model, load, setScope, ask, retry, clear, addSuggestion, stop, dismissPending };
+  return { model, load, setScope, ask, retry, clear, addSuggestion, addScheduleSuggestions, stop, dismissPending };
 }

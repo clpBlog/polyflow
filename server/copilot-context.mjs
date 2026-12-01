@@ -12,6 +12,8 @@ const identifier = value => typeof value === "number" && Number.isSafeInteger(va
 const normalize = value => value.normalize("NFKC").toLowerCase();
 const bytes = value => Buffer.byteLength(JSON.stringify(value));
 const dayFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Hong_Kong", year:"numeric", month:"2-digit", day:"2-digit" });
+const timeFormatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Hong_Kong", hour:"2-digit", minute:"2-digit", hour12:false });
+const weekdayFormatter = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Hong_Kong", weekday:"long" });
 const submittedStates = new Set(["graded", "submitted", "pending_review"]);
 
 async function stored(directory, name) {
@@ -60,11 +62,11 @@ function keywords(question) {
 }
 
 const intentions = {
-  course: /\bcourses?\b|overview|课程|哪门课|概况|概览/i,
-  assignment: /assignments?|quizzes|homework|deadlines?|作业|测验|考试|截止/i,
-  material: /materials?|handouts?|syllab|slides?|resources?|lectures?|课件|资料|讲义|大纲|幻灯片/i,
+  course: /\bcourses?\b|overview|课程|哪门课|概况|概览|备考|复习/i,
+  assignment: /assignments?|quizzes|homework|deadlines?|作业|测验|考试|截止|备考|复习/i,
+  material: /materials?|handouts?|syllab|slides?|resources?|lectures?|课件|资料|讲义|大纲|幻灯片|备考|复习/i,
   task: /tasks?|to.do|personal|待办|清单|最该做/i,
-  event: /calendar|events?|meetings?|schedule|日程|日历|会议/i,
+  event: /calendar|events?|meetings?|schedule|plan|timetable|日程|日历|会议|时间表|排期|计划|安排|几点/i,
   mail: /\b(?:mail|e-?mails?|inbox)\b|邮件|邮箱|简报/i
 };
 const pages = {
@@ -120,11 +122,12 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
   // Local sessions can use their currently displayed demo/browser data. A private
   // owner's request body can never substitute or extend their authorized server snapshot.
   const local = privateMode ? {} : table(context);
-  const [canvas, outlook, workspace, tasks, reader, persistedTranslations] = await Promise.all([
+  const [canvas, outlook, workspace, tasks, schedule, reader, persistedTranslations] = await Promise.all([
     privateMode ? readSnapshot("canvas") : local,
     privateMode && life ? readSnapshot("outlook") : local,
     privateMode && study ? stored(directory, "workspace-state.json") : local,
     privateMode && life ? stored(directory, "personal-tasks.json") : { tasks: local.personalTasks || local.tasks },
+    privateMode && life ? stored(directory, "personal-schedule.json") : { items: local.personalSchedule || local.schedule },
     life ? createReaderStore(directory).get() : {},
     stored(directory, "translations.json")
   ]);
@@ -206,11 +209,13 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
       add("task", t, t.title, { course:clip(t.course), date, priority:clip(t.priority, 20), done:t.done === true, summary:clip(t.note, 500) },
         {route:date ? "calendar" : "home", date}, "personalTasks");
     }
-    const calendarGroups = privateMode ? [["canvas", canvas?.events], ["outlook", outlook?.events]]
-      : [["local", local.events], ["canvas", local.canvasEvents]];
+    const calendarGroups = privateMode
+      ? [["personal", schedule?.items], ["canvas", canvas?.events], ["outlook", outlook?.events]]
+      : [["personal", schedule?.items], ["local", local.events], ["canvas", local.canvasEvents]];
     for (const [provider, events] of calendarGroups) for (const e of list(events)) if (e) {
-      const date = hkDate(e.start || e.date);
-      add("event", e, e.title, {course:clip(e.course), date, start:clip(e.start || e.time, 60), end:clip(e.end, 60), place:clip(e.place || e.location, 160)},
+      const date = hkDate(e.start && /^\d{4}-\d{2}-\d{2}/.test(e.start) ? e.start : e.date);
+      add("event", e, e.title, {course:clip(e.course), date, start:clip(e.start || e.time, 60), end:clip(e.end, 60),
+        done:e.done === true ? true : undefined, summary:clip(e.note, 500), place:clip(e.place || e.location, 160)},
         {route:"calendar", date}, "events", provider);
     }
     const briefs = new Map(list(reader.results).map(r => [r.id, r]));
@@ -229,7 +234,11 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
   // Interleave equally ranked items across sources so a large library cannot
   // crowd every task and mail out of a general workspace question.
   const ordered = [...candidates.values()].sort((a,b) => b.score - a.score || a.position - b.position);
-  const overview = { today, timezone:"Asia/Hong_Kong", counts, availableRecords:ordered.length };
+  const currentInstant = new Date(now);
+  const overview = {
+    today, currentTime: timeFormatter.format(currentInstant), weekday: weekdayFormatter.format(currentInstant),
+    timezone:"Asia/Hong_Kong", counts, availableRecords:ordered.length
+  };
   if (study && canvas?.warning) overview.canvasPartial = true;
   const limit = Math.min(90_000, Math.max(0, Number(budget) || 0));
   const records = [], sources = [];

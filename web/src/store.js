@@ -1,6 +1,7 @@
 import { searchableText } from "./i18n.js";
 import { reactive, computed, watch } from "vue";
 import { enablePersonalTaskSync, refreshPersonalTasks, personalTasks } from "./personalTasks.js";
+import { enablePersonalScheduleSync, refreshPersonalSchedule } from "./personalSchedule.js";
 import { createWorkspaceSync, preferenceDefaults } from "./workspaceState.js";
 import { demoAssignments, demoMaterials, demoMails, demoEvents } from "./demo.js";
 import { api, daysUntil, readStorage, writeStorage, dayKey, fmt } from "./utils.js";
@@ -265,6 +266,7 @@ export async function loadStatus() {
       workspaceStateSync: privateServer && data.app?.workspaceStateSync === true
     });
     enablePersonalTaskSync(Boolean(data.app?.personalTasksSync));
+    enablePersonalScheduleSync(Boolean(data.app?.personalTasksSync));
     state.integration.deepseek = { ...state.integration.deepseek, ...data.deepseek };
     if ((data.canvas?.configured && !state.integration.canvas.configured) ||
         privateConnectionChanged(state.integration.canvas, data.canvas)) clearCanvasSnapshot();
@@ -286,7 +288,7 @@ export async function loadStatus() {
 }
 
 export async function refreshWorkspace() {
-  const jobs = [refreshWorkspaceState(), refreshPersonalTasks()];
+  const jobs = [refreshWorkspaceState(), refreshPersonalTasks(), refreshPersonalSchedule()];
   if (isLive.value) jobs.push(syncCanvas({ force: true }));
   else if (privateServer && state.app.browserEnabled) jobs.push(syncBrowserCourses());
   if (mailLive.value) jobs.push(syncOutlook({ force: true }));

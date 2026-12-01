@@ -110,15 +110,35 @@ test('scanning virtual rows restores scroll position and never captures full bod
   assert.ok(result.mails.every(m => !m.body && m.coverage === 'preview'));
 });
 
-test('server selects a single TLS Outlook tab and runs inside its isolated realm', async () => {
+test('server selects the active TLS Outlook tab even when duplicate Outlook tabs are open', async () => {
   const invalid = { url: () => 'https://outlook.office365.com.evil.test/mail/' };
-  let args;
+  let args, broughtFront = 0;
   const page = { url: () => origin + '/mail/inbox', mainFrame: () => ({ isolatedRealm: () => ({
     evaluate: async (...params) => { args = params; return { mails: [], note: 'No rows' }; }
   }) }) };
-  for (const pages of [[invalid], [page, page]]) {
-    await assert.rejects(runMailBrowser({ pages: async () => pages }, '/outlook/current', {}), e => e.code === 'OUTLOOK_TAB_REQUIRED');
-  }
+  await assert.rejects(runMailBrowser({ pages: async () => [invalid] }, '/outlook/current', {}), e => e.code === 'OUTLOOK_TAB_REQUIRED');
   await runMailBrowser({ pages: async () => [invalid, page] }, '/outlook/scan', { limit: 100 });
   assert.deepEqual(args, [collectOutlook, 'scan', 100, origin]);
+
+  const staleTab = {
+    url: () => 'https://outlook.cloud.microsoft/mail/',
+    bringToFront: async () => { broughtFront++; },
+    mainFrame: () => ({ isolatedRealm: () => ({
+      evaluate: async fn => fn === collectOutlook
+        ? { mails: [{ sourceKey: 'outlook:https://outlook.cloud.microsoft:stale', title: 'Stale', preview: 'old' }], note: 'stale' }
+        : { isVisibleTab: false, hasList: true, hasBody: false }
+    }) })
+  };
+  const activeTab = {
+    url: () => 'https://outlook.cloud.microsoft/mail/',
+    bringToFront: async () => { broughtFront++; },
+    mainFrame: () => ({ isolatedRealm: () => ({
+      evaluate: async fn => fn === collectOutlook
+        ? { mails: [{ sourceKey: 'outlook:https://outlook.cloud.microsoft:fresh', title: 'Fresh', preview: 'new' }], note: 'fresh' }
+        : { isVisibleTab: true, hasFocus: true, hasList: true, hasBody: false }
+    }) })
+  };
+  const scanned = await runMailBrowser({ pages: async () => [invalid, staleTab, activeTab] }, '/outlook/scan', { limit: 200 });
+  assert.equal(scanned.mails[0].title, 'Fresh');
+  assert.equal(broughtFront, 0);
 });

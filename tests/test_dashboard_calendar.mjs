@@ -31,8 +31,15 @@ test("the calendar merges HKT deadlines with events and tasks, clamps leap month
   assert.equal(calendar.draft.value, "准备讲义");
   await calendar.add();
   assert.deepEqual(calendar.entries.value.map(e => e.title), ["准备讲义", "报告", "课程讲座"]);
+  calendar.draft.value = "备考 506 案例复习";
+  calendar.startTime.value = "09:30";
+  calendar.endTime.value = "11:00";
+  await calendar.add();
+  assert.equal(calendar.draft.value, "");
+  assert.equal(calendar.startTime.value, "");
+  assert.deepEqual(calendar.entries.value.map(e => e.title), ["准备讲义", "报告", "备考 506 案例复习", "课程讲座"]);
   const cell = calendar.cells.value.find(c => c.key === calendar.selected.value);
-  assert.equal(cell.total, 3);
+  assert.equal(cell.total, 4);
   assert.deepEqual(cell.previews.map(e => e.kind), ["task", "due"]);
   assert.ok(calendar.cells.value.length % 7 === 0);
   const form = Tasks.setup();

@@ -678,5 +678,22 @@ Object.assign(messages, {
   "待办同步未完成，可以安全重试。": "Could not finish saving the task. You can safely retry.",
   "请在连接与设置中配置 DeepSeek。": "Configure DeepSeek in Connections & settings.",
   "以最新记录重新提问": "Ask using latest history", "重试保存": "Retry save", "重试上一问": "Retry question",
-  "重新载入": "Reload", "返回编辑": "Edit question", "停止生成": "Stop", "发送": "Send"
+  "重新载入": "Reload", "返回编辑": "Edit question", "停止生成": "Stop", "发送": "Send",
+  "请先在服务器 Chrome 打开并登录 Outlook 邮箱页面。": "Open and sign in to Outlook on the web in server Chrome first.",
+  "未找到已打开的邮件正文。请先在 Outlook 点开一封邮件，或直接点“扫描服务器 Outlook”批量采集列表。": "No open message body found. Open an email in Outlook first, or click Scan server Outlook to collect the inbox list.",
+  "个人日程": "Personal schedule",
+  "按日期查看课程安排、作业截止、个人日程和待办。": "View classes, deadlines, personal schedule blocks and tasks by date.",
+  "可以在下方添加具体时间段日程，或让右上角「问问助手」为你定制。": "Add a timed block below, or ask the assistant in the top bar to plan your day.",
+  "在这一天添加日程或待办": "Add a schedule block or task for this day",
+  "开始": "Start", "结束": "End", "开始时间": "Start time", "结束时间": "End time",
+  "日程内容（如：备考 506）": "Schedule block (e.g. Exam prep)",
+  "待办或日程事项（选填上方时间）": "Task or schedule item (optional time above)",
+  "日程已完成": "Schedule block completed", "已重新打开日程": "Schedule block reopened", "已删除日程": "Schedule block removed",
+  "请检查日程标题、日期或起止时间（结束时间需晚于开始时间）。": "Check the schedule title, date and start/end times (end must be after start).",
+  "帮我定制今天几点到几点的详细学习日程": "Plan a detailed hour-by-hour study schedule for today",
+  "建议日程": "Suggested schedule", "全选": "Select all", "取消全选": "Deselect all",
+  "加入所选 ({0})": "Add selected ({0})", "加入日程": "Add slot", "已加日程": "Scheduled",
+  "已加入我的日程。": "Added to your schedule.", "日程同步未完成，可以安全重试。": "Could not finish saving the schedule. You can safely retry.",
+  "查看日历": "View calendar",
+  "问问课程、截止日期，或让我按时间段定制日程…": "Ask about courses, deadlines, or plan a timed daily schedule…"
 });

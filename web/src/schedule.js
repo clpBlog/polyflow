@@ -1,6 +1,7 @@
 import { computed } from "vue";
 import { agendaEvents, isAttendance, isResolved, isSubmitted, state } from "./store.js";
 import { personalTasks, setTaskDone } from "./personalTasks.js";
+import { personalSchedule, setScheduleDone } from "./personalSchedule.js";
 import { courseColor, dayKey, fmt } from "./utils.js";
 
 // All agenda surfaces use the school's Hong Kong dates, regardless of the device's time zone.
@@ -28,13 +29,20 @@ export const scheduleByDay = computed(() => {
       submitted: isSubmitted(assignment)
     });
   }
+  for (const item of personalSchedule.value) {
+    add(item.date, {
+      key: "sched-" + item.id, kind: "schedule", id: item.id, title: item.title, label: "个人日程",
+      time: item.start, end: item.end, detail: [item.course, item.note].filter(Boolean).join(" · "),
+      color: item.course ? courseColor(item.course) : "var(--red)", done: item.done
+    });
+  }
   for (const task of personalTasks.value) {
     add(task.date, {
       key: "task-" + task.id, kind: "task", id: task.id, title: task.title, label: "个人待办",
       time: "全天", detail: task.course, color: "var(--ok)", done: task.done
     });
   }
-  const order = { due: 0, event: 1, task: 2 };
+  const order = { due: 0, schedule: 1, event: 2, task: 3 };
   for (const entries of days.values()) {
     entries.sort((a, b) =>
       (a.time === "全天" ? "" : a.time).localeCompare(b.time === "全天" ? "" : b.time) ||
@@ -55,4 +63,9 @@ export function isDay(value) {
 export async function changeTaskCheck(input, id) {
   await setTaskDone(id, input.checked);
   if (input.isConnected) input.checked = Boolean(personalTasks.value.find(t => t.id === id)?.done);
+}
+
+export async function changeScheduleCheck(input, id) {
+  await setScheduleDone(id, input.checked);
+  if (input.isConnected) input.checked = Boolean(personalSchedule.value.find(item => item.id === id)?.done);
 }

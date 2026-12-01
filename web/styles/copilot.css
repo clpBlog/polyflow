@@ -59,8 +59,22 @@
 .copilot-source-kind { flex: none; font-weight: 650; }
 .copilot-source-title { max-width: 19em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .copilot-actions { margin-top: 15px; }
+.copilot-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.copilot-section-head h4 { margin: 0; }
+.copilot-section-head h4 small { font-size: 10px; font-weight: 650; color: var(--ink-3); background: var(--surface-3); padding: 0 5px; border-radius: 6px; }
+.copilot-schedule-tools { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.copilot-select-toggle { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.copilot-select-toggle:hover:not(:disabled) { color: var(--red); }
+.copilot-batch-schedule { display: inline-flex; align-items: center; gap: 4px; border-radius: 7px; padding: 4px 9px; font-size: 11px; font-weight: 680; background: var(--red); color: var(--red-ink); }
+.copilot-batch-schedule:disabled { background: var(--surface-3); color: var(--ink-3); }
 .copilot-suggestion { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 11px; margin-top: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
-.copilot-task-text { display: grid; gap: 4px; min-width: 0; }
+.copilot-schedule-card { align-items: flex-start; }
+.copilot-schedule-card.added { opacity: .82; }
+.copilot-sched-check { flex: none; margin-top: 2px; min-width: 20px; min-height: 22px; }
+.copilot-sched-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.copilot-sched-time { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 6px; background: var(--red-soft); color: var(--red); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.copilot-sched-note { margin: 1px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.copilot-task-text { display: grid; gap: 4px; min-width: 0; flex: 1; }
 .copilot-task-text strong { font-size: 12px; font-weight: 650; }
 .copilot-task-text small { font-size: 10px; color: var(--ink-3); }
 .copilot-add-task, .copilot-send, .copilot-stop { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; white-space: nowrap; border-radius: 7px; font-weight: 680; }

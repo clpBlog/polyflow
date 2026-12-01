@@ -143,7 +143,7 @@ def smoke_test(app, node):
         status, body = get("/", True)
         if status != 200 or b'data-deployment="private"' not in body:
             raise RuntimeError("Unpacked server did not return its private workspace")
-        for endpoint, field in (("/api/translations", "items"), ("/api/mail-reader/state", "revision"), ("/api/copilot/state", "revision")):
+        for endpoint, field in (("/api/translations", "items"), ("/api/mail-reader/state", "revision"), ("/api/copilot/state", "revision"), ("/api/personal-schedule", "items")):
             status, body = get(endpoint, True)
             if status != 200 or field not in json.loads(body) or get(endpoint)[0] != 401:
                 raise RuntimeError(f"Unpacked private API failed: {endpoint}")
@@ -151,7 +151,7 @@ def smoke_test(app, node):
         if status != 200 or b"<form" not in body:
             raise RuntimeError("Unpacked server did not return its sign-in form")
         for path in ("/src/main.js", "/vendor/vue.esm-browser.prod.js", "/assets/icon-192.png",
-                     "/src/views/MailReaderView.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css"):
+                     "/src/views/MailReaderView.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css"):
             if get(path, True)[0] != 200:
                 raise RuntimeError(f"Unpacked workspace is missing {path}")
     finally:

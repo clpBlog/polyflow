@@ -5,7 +5,7 @@ import { outlookOrigins } from "./mail-reader-state.mjs";
 export const readerBrowserPaths = ["/outlook/scan", "/outlook/current", "/outlook/locate"];
 export const mailBrowserMessages = Object.freeze({
   "OUTLOOK_ROUTE": "请在 Outlook 邮件网页中使用。",
-  "OUTLOOK_BODY_MISSING": "未找到已打开的邮件正文。请先点开一封邮件；仍无法识别时可使用“粘贴邮件”。",
+  "OUTLOOK_BODY_MISSING": "未找到已打开的邮件正文。请先在 Outlook 点开一封邮件，或直接点“扫描服务器 Outlook”批量采集列表。",
   "OUTLOOK_BODY_AMBIGUOUS": "当前展开了多个邮件正文。请折叠其他邮件，只保留要翻译的一封，或使用“粘贴邮件”。",
   "OUTLOOK_BODY_LIMIT": "正文超过 40,000 字符，请分段粘贴处理。",
   "OUTLOOK_LIST_MISSING": "未识别到邮件列表。请打开 Outlook 收件箱并等待加载，或使用“读取当前邮件”。",
@@ -20,7 +20,7 @@ export const mailBrowserMessages = Object.freeze({
   "OUTLOOK_SUBJECT_MISSING": "缺少搜索所需的主题，请重新采集这封邮件。",
   "OUTLOOK_SEARCH_MISSING": "未找到 Outlook 搜索框，请回到邮件页面重试。",
   "OUTLOOK_SEARCH_EMPTY": "搜索未能唯一定位原邮件。请查看 Outlook 搜索结果，或重新采集该邮件；不会自动打开不确定的匹配。",
-  "OUTLOOK_TAB_REQUIRED": "请在服务器 Chrome 打开且只保留一个 Outlook 邮件标签页。",
+  "OUTLOOK_TAB_REQUIRED": "请先在服务器 Chrome 打开并登录 Outlook 邮箱页面。",
   "OUTLOOK_CHANGED": "Outlook 页面已变动，请等页面加载完成后重试。"
 });
 
@@ -33,18 +33,24 @@ export async function collectOutlook(mode, limit = 100, expectedOrigin) {
     const visible = e => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden],[inert],[aria-hidden="true"]');
     const text = e => clean(e?.innerText || e?.textContent || '');
     const delay = ms => new Promise(r => setTimeout(r, ms));
-    const lists = [...document.querySelectorAll('[role="listbox"]')].filter(visible);
-    const list = lists.find(e => /message|邮件|郵件|邮件列表/i.test(e.getAttribute('aria-label') || ''))
-      || lists.find(e => e.querySelector('[data-convid], [data-itemid]'))
+    const lists = [...document.querySelectorAll('[role="listbox"], [role="grid"], [role="treegrid"], [data-app-section="MessageList"]')].filter(visible);
+    const list = lists.find(e => /message|mail|邮件|郵件|邮件列表|消息列表/i.test(e.getAttribute('aria-label') || ''))
+      || lists.find(e => e.getAttribute('data-app-section') === 'MessageList')
+      || lists.find(e => e.querySelector('[data-convid], [data-itemid], [data-item-id]'))
       || lists.find(e => e.querySelectorAll('[role="option"]').length > 1);
-    const rows = () => list ? [...list.querySelectorAll('[role="option"], [data-convid], [data-itemid]')]
-      .filter(visible).filter((e, i, all) => !all.some((parent, j) => i !== j && parent.contains(e))) : [];
+    const rows = () => {
+      if (!list) return [];
+      const direct = [...list.querySelectorAll('[role="option"], [data-convid], [data-itemid], [data-item-id]')].filter(visible);
+      const items = direct.length ? direct : [...list.querySelectorAll('[role="row"]')].filter(e =>
+        visible(e) && !e.matches?.('[role="columnheader"], [role="rowheader"]') && text(e).split('\n').filter(Boolean).length >= 2);
+      return items.filter((e, i, all) => !all.some((parent, j) => i !== j && parent.contains(e)));
+    };
     const rowMail = row => {
       const snippet = text(row).slice(0, 6000);
       const label = clean(row.getAttribute('aria-label')).slice(0, 6000);
       const lines = snippet.split('\n').filter(Boolean);
-      const idNode = row.matches('[data-convid], [data-itemid]') ? row : row.querySelector('[data-convid], [data-itemid]');
-      const stable = idNode?.getAttribute('data-itemid') || idNode?.getAttribute('data-convid');
+      const idNode = row.matches?.('[data-convid], [data-itemid], [data-item-id]') ? row : row.querySelector?.('[data-convid], [data-itemid], [data-item-id]');
+      const stable = idNode?.getAttribute('data-itemid') || idNode?.getAttribute('data-item-id') || idNode?.getAttribute('data-convid');
       const titleNode = row.querySelector('[data-testid="message-subject"], [data-testid="subject"], [class*="Subject"], [class*="subject"]');
       return { sourceKey: stable ? `outlook:${location.origin}:${stable}` : `row:${label || snippet}`,
         title: text(titleNode) || lines.slice(0, 3).join(' · ').slice(0, 220) || label.slice(0, 220),
@@ -143,16 +149,18 @@ export async function locateOriginalMail(mail, expectedOrigin) {
   const expectedTitle = normalize(mail.title);
   if (!stableID && (!expected || !expectedTitle)) return { error: 'OUTLOOK_NO_IDENTITY' };
   const getList = () => {
-    const lists = [...document.querySelectorAll('[role="listbox"]')].filter(visible);
-    return lists.find(e => /message|邮件|郵件/i.test(e.getAttribute('aria-label') || '')) || lists.find(e => e.querySelector('[data-convid], [data-itemid]'));
+    const lists = [...document.querySelectorAll('[role="listbox"], [role="grid"], [role="treegrid"], [data-app-section="MessageList"]')].filter(visible);
+    return lists.find(e => /message|mail|邮件|郵件|邮件列表|消息列表/i.test(e.getAttribute('aria-label') || ''))
+      || lists.find(e => e.getAttribute('data-app-section') === 'MessageList')
+      || lists.find(e => e.querySelector('[data-convid], [data-itemid], [data-item-id]'));
   };
   let list = getList();
   if (!list) return { error: 'OUTLOOK_RETURN_LIST' };
-  const rows = () => [...list.querySelectorAll('[role="option"], [data-convid], [data-itemid]')].filter(visible)
+  const rows = () => [...list.querySelectorAll('[role="option"], [data-convid], [data-itemid], [data-item-id]')].filter(visible)
     .filter((e, i, all) => !all.some((parent, j) => i !== j && parent.contains(e)));
   function matches(row) {
-    const idNodes = [row, ...row.querySelectorAll('[data-convid], [data-itemid]')];
-    if (stableID) return idNodes.some(n => n.getAttribute('data-convid') === stableID || n.getAttribute('data-itemid') === stableID);
+    const idNodes = [row, ...row.querySelectorAll('[data-convid], [data-itemid], [data-item-id]')];
+    if (stableID) return idNodes.some(n => n.getAttribute('data-convid') === stableID || n.getAttribute('data-itemid') === stableID || n.getAttribute('data-item-id') === stableID);
     const snippet = text(row), label = row.getAttribute('aria-label') || '';
     const preview = normalize([label, snippet].filter(Boolean).join('\n'));
     // Selection/hover replaces avatar text with icons. The accessible label
@@ -179,8 +187,9 @@ export async function locateOriginalMail(mail, expectedOrigin) {
     if (candidates.length === 1) {
       const row = candidates[0];
       const rowText = normalize(text(row));
-      const idNode = [row, ...row.querySelectorAll('[data-convid], [data-itemid]')].find(n => n.hasAttribute('data-itemid') || n.hasAttribute('data-convid'));
-      const id = idNode?.getAttribute('data-itemid') || idNode?.getAttribute('data-convid');
+      const idNode = [row, ...row.querySelectorAll('[data-convid], [data-itemid], [data-item-id]')].find(n =>
+        n.hasAttribute('data-itemid') || n.hasAttribute('data-item-id') || n.hasAttribute('data-convid'));
+      const id = idNode?.getAttribute('data-itemid') || idNode?.getAttribute('data-item-id') || idNode?.getAttribute('data-convid');
       row.click();
       for (let attempt = 0; attempt < 24; attempt++) {
         await pause(250);
@@ -230,6 +239,76 @@ function browserFailure(code) {
   return new ApiError(409, safeCode, mailBrowserMessages[safeCode]);
 }
 
+function probeOutlookTab() {
+  const clean = s => (s || "").trim();
+  const shown = e => Boolean(e && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && !e.closest('[hidden],[inert],[aria-hidden="true"]'));
+  const isVisibleTab = document.visibilityState === "visible";
+  const hasFocus = typeof document.hasFocus === "function" && document.hasFocus();
+  const bodyNodes = [...document.querySelectorAll(
+    '[aria-label="邮件正文"], [aria-label="郵件本文"], [aria-label="郵件內文"], [aria-label="Message body"], [data-testid="message-body"], [role="document"]'
+  )].filter(e => shown(e) && clean(e.innerText || e.textContent).length > 0 && !e.closest('[contenteditable]:not([contenteditable="false"]),[role="textbox"],form'));
+  const listNodes = [...document.querySelectorAll('[role="listbox"], [role="grid"], [role="treegrid"], [data-app-section="MessageList"]')]
+    .filter(e => shown(e) && (
+      /message|mail|邮件|郵件|邮件列表|消息列表/i.test(e.getAttribute("aria-label") || "") ||
+      e.getAttribute("data-app-section") === "MessageList" ||
+      e.querySelector('[data-convid], [data-itemid], [data-item-id], [role="option"]')
+    ));
+  return {
+    origin: location.origin,
+    isVisibleTab,
+    hasFocus,
+    hasIdRoute: /\/id\/[^/]+|\/deeplink\/read\//i.test(location.pathname),
+    hasBody: bodyNodes.length > 0,
+    hasList: listNodes.length > 0
+  };
+}
+
+async function pickOutlookPage(pages, path, input) {
+  if (!pages.length) throw browserFailure("OUTLOOK_TAB_REQUIRED");
+  if (pages.length === 1) {
+    if (typeof pages[0].bringToFront === "function") {
+      await pages[0].bringToFront().catch(() => {});
+      await new Promise(r => setTimeout(r, 80));
+    }
+    return pages[0];
+  }
+  const sourceOrigin = path === "/outlook/locate" ? input?.mail?.sourceOrigin || "" : "";
+  const pool = sourceOrigin ? pages.filter(p => new URL(p.url()).origin === sourceOrigin) : [];
+  const candidates = pool.length ? pool : pages;
+  if (candidates.length === 1) {
+    if (typeof candidates[0].bringToFront === "function") {
+      await candidates[0].bringToFront().catch(() => {});
+      await new Promise(r => setTimeout(r, 80));
+    }
+    return candidates[0];
+  }
+  const probed = await Promise.all(candidates.map(async (page, index) => {
+    let info = { isVisibleTab: false, hasFocus: false, hasIdRoute: false, hasBody: false, hasList: false };
+    try {
+      const evaluated = await page.mainFrame().isolatedRealm().evaluate(probeOutlookTab);
+      if (evaluated && typeof evaluated === "object") info = { ...info, ...evaluated };
+    } catch {}
+    let score = index;
+    if (path === "/outlook/current") {
+      score += (info.isVisibleTab && info.hasBody ? 1000 : 0) + (info.hasBody ? 600 : 0) +
+        (info.isVisibleTab ? 300 : 0) + (info.hasFocus ? 80 : 0) + (info.hasIdRoute ? 40 : 0);
+    } else if (path === "/outlook/locate") {
+      score += (info.isVisibleTab && info.hasList ? 1000 : 0) + (info.hasList ? 500 : 0) + (info.isVisibleTab ? 300 : 0);
+    } else {
+      score += (info.isVisibleTab && info.hasList ? 1000 : 0) + (info.isVisibleTab ? 500 : 0) +
+        (info.hasList ? 350 : 0) + (info.hasFocus ? 80 : 0);
+    }
+    return { page, info, score };
+  }));
+  probed.sort((a, b) => b.score - a.score);
+  const chosen = probed[0];
+  if (!chosen.info.isVisibleTab && typeof chosen.page.bringToFront === "function") {
+    await chosen.page.bringToFront().catch(() => {});
+    await new Promise(r => setTimeout(r, 80));
+  }
+  return chosen.page;
+}
+
 export async function runMailBrowser(browser, path, input) {
   if (!readerBrowserPaths.includes(path)) throw browserFailure("OUTLOOK_CHANGED");
   const pages = (await browser.pages()).filter(page => {
@@ -237,8 +316,7 @@ export async function runMailBrowser(browser, path, input) {
     const u = new URL(page.url());
     return outlookOrigins.has(u.origin) && !u.username && !u.password && /^\/mail(?:\/|$)/i.test(u.pathname);
   });
-  if (pages.length !== 1) throw browserFailure("OUTLOOK_TAB_REQUIRED");
-  const page = pages[0];
+  const page = await pickOutlookPage(pages, path, input);
   const origin = new URL(page.url()).origin;
   const realm = page.mainFrame().isolatedRealm();
   if (path === "/outlook/locate") {

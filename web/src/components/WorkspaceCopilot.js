@@ -1,26 +1,27 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import Icon from "./Icon.js";
 import { state, privateServer, go, open, openMail } from "../store.js";
 import { api } from "../utils.js";
 import { addPersonalTask, personalTasks, taskBusy } from "../personalTasks.js";
+import { addPersonalSchedule, personalSchedule, scheduleBusy } from "../personalSchedule.js";
 import { makeTranslator } from "../i18n.js";
 import { createConversation, projectLocalContext, safeMaterialHref, scopeOptions, sourceKinds } from "../workspaceCopilot.js";
 
 const notices = {
-  stopped: "已停止生成，可以编辑后再问。", cleared: "对话记录已清空。", added: "已加入我的待办。"
+  stopped: "已停止生成，可以编辑后再问。", cleared: "对话记录已清空。", added: "已加入我的待办。", scheduleAdded: "已加入我的日程。"
 };
 const failures = {
   load: "暂时无法载入对话记录。", settings: "更改未能保存，请重新载入。",
   conflict: "另一台设备更新了对话。请使用最新记录重试。", login: "登录已过期，请重新登录。",
   ask: "这次回答未能完成，可以重试上一问。", limit: "请求较多，请稍后重试。",
-  save: "回答已保留在这里，尚未同步到其他设备。", task: "待办同步未完成，可以安全重试。",
+  save: "回答已保留在这里，尚未同步到其他设备。", task: "待办同步未完成，可以安全重试。", schedule: "日程同步未完成，可以安全重试。",
   unconfigured: "请在连接与设置中配置 DeepSeek。"
 };
 const quickPrompts = [
   ["flag", "梳理近期截止作业与今天最该做的事"],
+  ["calendar", "帮我定制今天几点到几点的详细学习日程"],
   ["folder", "帮我在课程资料里找讲义或大纲"],
-  ["mail", "结合邮件与课程，这周有哪些待处理事项？"],
-  ["list", "帮我把近期任务拆解成个人待办清单"]
+  ["mail", "结合邮件与课程，这周有哪些待处理事项？"]
 ];
 const routeLabels = {
   home: "今日概览", assignments: "作业与测验", materials: "课程资料", calendar: "日程日历",
@@ -50,9 +51,11 @@ export default {
     const media = window.matchMedia?.("(max-width: 700px)");
     const mobile = ref(!!media?.matches);
     const changeDisplay = event => { mobile.value = event.matches; };
+    const uncheckedSchedule = reactive(new Set());
     const conversation = createConversation({
       request: api, route: () => state.route, language: () => state.preferences.language === "en" ? "en" : "zh",
-      context: privateServer ? null : scope => projectLocalContext(state, personalTasks.value, scope), addTask: addPersonalTask
+      context: privateServer ? null : scope => projectLocalContext(state, personalTasks.value, scope, personalSchedule.value),
+      addTask: addPersonalTask, addSchedule: addPersonalSchedule
     });
     const { model } = conversation;
     const aiReady = computed(() => state.integration.loading || !!state.integration.deepseek.configured);
@@ -62,9 +65,32 @@ export default {
       return [...model.messages, model.pending.user, ...(model.pending.reply ? [model.pending.reply] : [])];
     });
     const suggestions = computed(() => quickPrompts.map(([icon, label], i) => ({
-      icon, text: i === 1 && state.materials.length
+      icon, text: i === 2 && state.materials.length
         ? translate("帮我在 {0} 份课件里找某门课的讲义或大纲", state.materials.length) : translate(label)
     })));
+    const scheduleKey = (m, i) => m.id + ":" + i;
+    const pendingScheduleIndices = m => (m.suggestedSchedule || []).map((_, i) => i).filter(i => !m.suggestedSchedule[i].added);
+    const isScheduleChecked = (m, i) => !m.suggestedSchedule?.[i]?.added && !uncheckedSchedule.has(scheduleKey(m, i));
+    const selectedScheduleIndices = m => pendingScheduleIndices(m).filter(i => !uncheckedSchedule.has(scheduleKey(m, i)));
+    function toggleSchedulePick(m, i) {
+      const k = scheduleKey(m, i);
+      if (uncheckedSchedule.has(k)) uncheckedSchedule.delete(k);
+      else uncheckedSchedule.add(k);
+    }
+    function toggleAllSchedule(m) {
+      const pending = pendingScheduleIndices(m);
+      const allChecked = pending.every(i => !uncheckedSchedule.has(scheduleKey(m, i)));
+      for (const i of pending) {
+        const k = scheduleKey(m, i);
+        if (allChecked) uncheckedSchedule.add(k);
+        else uncheckedSchedule.delete(k);
+      }
+    }
+    function openAddedSchedule() {
+      const date = model.lastScheduleDate;
+      if (mobile.value) close(false);
+      go("calendar", date ? { date } : {});
+    }
     function close(restoreFocus = true) { emit("close", { restoreFocus }); }
     async function scrollBottom() {
       await nextTick();
@@ -126,10 +152,11 @@ export default {
     onBeforeUnmount(() => { media?.removeEventListener("change", changeDisplay); conversation.stop(); });
     return {
       ...conversation, scopeOptions, sourceKinds, answerLines, safeKind: s => sourceKinds[s.kind] || ["来源", "file"],
-      panel, input, thread, confirmClear, messages, suggestions, aiReady, locked, mobile, shortcut, taskBusy,
+      panel, input, thread, confirmClear, messages, suggestions, aiReady, locked, mobile, shortcut, taskBusy, scheduleBusy,
       currentPage: computed(() => routeLabels[state.route] || routeLabels.home),
       activeIcon: computed(() => scopeOptions.find(o => o.id === model.scope)?.icon || "layers"),
-      notices, failures, chooseScope, materialLink, follow, close, keySend, trapFocus, configure, clearHistory
+      notices, failures, chooseScope, materialLink, follow, close, keySend, trapFocus, configure, clearHistory,
+      pendingScheduleIndices, isScheduleChecked, selectedScheduleIndices, toggleSchedulePick, toggleAllSchedule, openAddedSchedule
     };
   },
   template: `
@@ -181,6 +208,25 @@ export default {
                     @click="!materialLink(s) && follow(s)"><Icon :name="safeKind(s)[1]" :size="14"/>
                     <span class="copilot-source-kind">{{ $t(safeKind(s)[0]) }}</span><span class="copilot-source-title">{{ $t(s.title) }}</span><Icon :name="materialLink(s)?'external':'chevron'" :size="11"/></component></div>
                 </section>
+                <section v-if="m.suggestedSchedule?.length" class="copilot-actions copilot-schedule-section">
+                  <div class="copilot-section-head">
+                    <h4><Icon name="calendar" :size="13"/>{{ $t('建议日程') }}<small>{{ m.suggestedSchedule.length }}</small></h4>
+                    <div v-if="pendingScheduleIndices(m).length" class="copilot-schedule-tools">
+                      <button type="button" class="copilot-select-toggle" :disabled="locked || scheduleBusy" @click="toggleAllSchedule(m)">{{ $t(selectedScheduleIndices(m).length === pendingScheduleIndices(m).length ? '取消全选' : '全选') }}</button>
+                      <button type="button" class="copilot-batch-schedule" :disabled="locked || scheduleBusy || !selectedScheduleIndices(m).length" @click="addScheduleSuggestions(m, selectedScheduleIndices(m))"><Icon name="plus" :size="12"/>{{ $t('加入所选 ({0})', selectedScheduleIndices(m).length) }}</button>
+                    </div>
+                  </div>
+                  <div class="copilot-suggestion copilot-schedule-card" v-for="(slot,i) in m.suggestedSchedule" :key="i" :class="{added:slot.added}">
+                    <label class="work-check copilot-sched-check"><input type="checkbox" :checked="slot.added || isScheduleChecked(m,i)" :disabled="locked || scheduleBusy || !!slot.added" :aria-label="$t('选择日程 '+slot.title)" @change="toggleSchedulePick(m,i)"><span><Icon name="check" :size="12"/></span></label>
+                    <div class="copilot-task-text">
+                      <div class="copilot-sched-meta"><span class="copilot-sched-time"><Icon name="clock" :size="11"/>{{ slot.start }}–{{ slot.end }}</span><small>{{ slot.date }}<template v-if="slot.course"> · {{ $t(slot.course) }}</template></small></div>
+                      <strong>{{ slot.title }}</strong>
+                      <p v-if="slot.note" class="copilot-sched-note">{{ slot.note }}</p>
+                    </div>
+                    <button type="button" class="copilot-add-task" :aria-pressed="!!slot.added" :disabled="locked || scheduleBusy || !!slot.added" @click="addScheduleSuggestions(m,[i])">
+                      <Icon :name="slot.added?'check':'plus'" :size="13"/>{{ $t(slot.added?'已加日程':'加入日程') }}</button>
+                  </div>
+                </section>
                 <section v-if="m.suggestedTasks?.length" class="copilot-actions"><h4>{{ $t('建议待办') }}</h4>
                   <div class="copilot-suggestion" v-for="(task,i) in m.suggestedTasks" :key="i">
                     <div class="copilot-task-text"><strong>{{ task.title }}</strong>
@@ -200,13 +246,13 @@ export default {
             <button v-else type="button" :disabled="!!model.busy" @click="retry">{{ $t(model.failure === 'conflict' && model.pending ? '以最新记录重新提问' : model.failure === 'save' ? '重试保存' : model.pending ? '重试上一问' : '重新载入') }}</button>
             <button v-if="model.pending" type="button" :disabled="!!model.busy" @click="dismissPending">{{ $t('返回编辑') }}</button></div></div>
           <div v-else-if="!aiReady" class="copilot-feedback" role="status"><span>{{ $t('请在连接与设置中配置 DeepSeek。') }}</span><button type="button" @click="configure">{{ $t('连接与设置') }}</button></div>
-          <div v-else-if="model.notice" class="copilot-feedback" role="status">{{ $t(notices[model.notice]) }}</div>
+          <div v-else-if="model.notice" class="copilot-feedback" role="status"><span>{{ $t(notices[model.notice]) }}</span><button v-if="model.notice === 'scheduleAdded'" type="button" @click="openAddedSchedule">{{ $t('查看日历') }} →</button></div>
           <details v-if="messages.length && !model.pending" class="copilot-more-prompts"><summary><Icon name="sparkles" :size="13"/>{{ $t('快捷提问') }}</summary>
             <div class="copilot-prompts"><button v-for="s in suggestions" :key="s.icon" type="button" :disabled="locked || !aiReady"
               @click="$event.currentTarget.closest('details').open=false;ask(s.text)"><Icon :name="s.icon" :size="14"/>{{ s.text }}</button></div></details>
           <form class="copilot-composer" @submit.prevent="aiReady && ask()">
             <textarea ref="input" rows="2" maxlength="3000" :readonly="!!model.pending" v-model="model.draft"
-              :aria-label="$t('向工作台助手提问')" :placeholder="$t('问问课程、截止日期或待办…')" @keydown="keySend"></textarea>
+              :aria-label="$t('向工作台助手提问')" :placeholder="$t('问问课程、截止日期，或让我按时间段定制日程…')" @keydown="keySend"></textarea>
             <div><small>{{ shortcut }} + Enter</small>
               <button v-if="model.busy === 'ask'" class="copilot-stop" type="button" @click="stop"><i></i>{{ $t('停止生成') }}</button>
               <button v-else class="copilot-send" type="submit" :disabled="locked || !aiReady || !model.draft.trim()"><Icon name="arrow" :size="15"/>{{ $t('发送') }}</button></div>

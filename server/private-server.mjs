@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { ApiError, readJson, sendJson } from "./http.mjs";
 import { snapshotPayload } from "./publish-snapshot.mjs";
 import { handlePersonalTasks } from "./personal-tasks.mjs";
+import { handlePersonalSchedule } from "./personal-schedule.mjs";
 import { handleWorkspaceState } from "./workspace-state.mjs";
 import { createOwnerAuth, serveOwnerLogin } from "./owner-auth.mjs";
 import { createPrivateSources } from "./private-sources.mjs";
@@ -175,6 +176,8 @@ export function createPrivateServer({ dataRoot, appName, appVersion, institution
       sendJson(res, 200, { ok: true });
     } else if (/^\/api\/personal-tasks(?:\/[^/]+)?$/.test(path)) {
       await handlePersonalTasks(req, res, directory);
+    } else if (/^\/api\/personal-schedule(?:\/[^/]+)?$/.test(path)) {
+      await handlePersonalSchedule(req, res, directory);
     } else if (path === "/api/workspace-state") {
       await handleWorkspaceState(req, res, directory);
     } else if (await ai?.handleFeatures?.(req, res, path, {

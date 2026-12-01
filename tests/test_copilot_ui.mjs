@@ -24,7 +24,8 @@ async function harness(t) {
     return clone(db);
   }
   const conversation = createConversation({ request, route:()=>"materials",language:()=>"zh",nextId:()=>String(++id),
-    addTask:async (title,date,extra,key) => {tasks.set(key,{title,date,extra}); return true;} });
+    addTask:async (title,date,extra,key) => {tasks.set(key,{title,date,extra}); return true;},
+    addSchedule:async (slot,key) => {tasks.set("sched:"+key,slot); return true;} });
   await conversation.load();
   return { ...conversation, db, calls, hooks, tasks };
 }
@@ -94,4 +95,29 @@ test("local scope limits content, preserves a bounded projection and rejects off
   }
   assert.equal(await suggestionTaskId("abc",0),await suggestionTaskId("abc",0));
   assert.notEqual(await suggestionTaskId("abc",0),await suggestionTaskId("abc",1));
+});
+
+test("copilot lets the user selectively add suggested timed schedule blocks and persists their scheduled state", async t => {
+  const c = await harness(t);
+  c.hooks.ask = async () => ({
+    answer: "已为你定制雅思与 506 复习日程。",
+    sources: [],
+    suggestedTasks: [],
+    suggestedSchedule: [
+      { title: "雅思听力精听", date: "2026-12-01", start: "09:00", end: "10:30", course: "", note: "剑雅精听" },
+      { title: "506 创业金融讲义梳理", date: "2026-12-01", start: "14:00", end: "16:00", course: "Design", note: "案例与估值" },
+      { title: "晚间口语模考", date: "2026-12-01", start: "19:30", end: "20:30", course: "", note: "Part 2-3" }
+    ]
+  });
+  await c.ask("我想学习雅思和备考506，帮我定制日程");
+  const reply = c.model.messages[1];
+  assert.equal(reply.suggestedSchedule.length, 3);
+  await c.addScheduleSuggestions(reply, [0, 2]);
+  assert.equal(c.model.notice, "scheduleAdded");
+  assert.equal(c.model.lastScheduleDate, "2026-12-01");
+  assert.deepEqual(c.db.messages[1].suggestedSchedule.map(s => !!s.added), [true, false, true]);
+  const savedSlots = [...c.tasks.entries()].filter(([k]) => k.startsWith("sched:"));
+  assert.equal(savedSlots.length, 2);
+  await c.addScheduleSuggestions(c.model.messages[1], [0, 1]);
+  assert.deepEqual(c.db.messages[1].suggestedSchedule.map(s => !!s.added), [true, true, true]);
 });

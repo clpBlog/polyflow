@@ -1,9 +1,9 @@
 // Cache the Vue shell on the first visit. Account responses stay on the network.
-const CACHE_NAME = "polyflow-vue-v1.0.0";
+const CACHE_NAME = "polyflow-vue-v1.0.1";
 const files = [
   "index.html", "styles/app.css", "styles/dashboard.css", "styles/courses.css", "styles/account.css", "styles/mail-reader.css", "styles/copilot.css", "assets/campus-hero.webp", "manifest.webmanifest", "assets/app-icon.svg", "assets/icon-512.png",
   "assets/icon-192.png", "vendor/vue.esm-browser.prod.js", "src/main.js", "src/App.js", "src/i18n.js", "src/messages.js", "src/mailReader.js",
-  "src/store.js", "src/utils.js", "src/demo.js", "src/personalTasks.js", "src/workspaceState.js", "src/workspaceCopilot.js", "src/courseFilters.js", "src/schedule.js",
+  "src/store.js", "src/utils.js", "src/demo.js", "src/personalTasks.js", "src/personalSchedule.js", "src/workspaceState.js", "src/workspaceCopilot.js", "src/courseFilters.js", "src/schedule.js",
   ...["CalendarView", "AssignmentsView", "HomeView", "InboxView", "MailReaderView", "MaterialsView", "SettingsView"].map((name) => "src/views/" + name + ".js"),
   ...["AssignmentRow", "DeadlineRail", "Icon", "MaterialCard", "Overlays", "PersonalTasks", "PrivateConnections", "OwnerAccount", "WorkspaceCopilot", "ui"].map((name) => "src/components/" + name + ".js")
 ];

@@ -68,11 +68,12 @@
 .dash-upcoming time,.dash-upcoming .icon,.dash-mail-list time { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .dash-upcoming button:hover span,.dash-agenda button:hover strong,.dash-mail-list button:hover strong,.planner-entry-link:hover,.dash-course-heading a:hover { color: var(--red); }
 .dash-agenda { display: grid; }
-.dash-agenda > button { min-width: 0; position: relative; display: grid; grid-template-columns: 35px 7px minmax(0,1fr); gap: 11px; align-items: start; padding: 0 0 17px; }
+.dash-agenda > button { min-width: 0; position: relative; display: grid; grid-template-columns: 42px 7px minmax(0,1fr); gap: 11px; align-items: start; padding: 0 0 17px; }
 .dash-agenda > button:last-child { padding-bottom: 0; }
-.dash-agenda time { font-size: 12px; color: var(--ink-2); line-height: 19px; font-variant-numeric: tabular-nums; }
+.dash-agenda time { font-size: 12px; color: var(--ink-2); line-height: 19px; font-variant-numeric: tabular-nums; text-align: left; }
+.dash-agenda time small { display: block; font-size: 10px; line-height: 1.25; color: var(--ink-3); }
 .dash-agenda button > i { z-index: 1; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; background: var(--entry); }
-.dash-agenda button:not(:last-child)::before { position: absolute; content: ""; width: 1px; left: 49px; top: 11px; bottom: -6px; background: var(--line); }
+.dash-agenda button:not(:last-child)::before { position: absolute; content: ""; width: 1px; left: 56px; top: 11px; bottom: -6px; background: var(--line); }
 .dash-agenda button span,.dash-mail-list button span { min-width: 0; display: grid; gap: 2px; }
 .dash-agenda button strong,.dash-mail-list strong { color: var(--ink); font-size: 13px; font-weight: 580; line-height: 1.45; overflow-wrap: anywhere; }
 .dash-agenda button.done strong,.planner-agenda .done strong,.planner-agenda .done .planner-entry-link { text-decoration: line-through; color: var(--ink-3); }
@@ -188,10 +189,15 @@
 .planner-agenda li > div { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 2px; overflow-wrap: anywhere; }
 .planner-agenda li strong,.planner-entry-link { font-size: 13px; font-weight: 600; text-align: left; }
 .planner-agenda .work-check { min-width: 21px; min-height: 27px; }
+.planner-agenda .planner-remove { min-width: 27px; min-height: 27px; color: var(--ink-3); }
+.planner-agenda .planner-remove:hover:not(:disabled) { color: var(--red); }
 .planner-empty { margin: 16px; font-size: 12px; }
 .planner-add { display: grid; gap: 7px; border-top: 1px solid var(--line); padding: 15px 16px; }
-.planner-add label { font-size: 13px; font-weight: 600; }
+.planner-add > label { font-size: 13px; font-weight: 600; }
 .planner-add > div { display: flex; align-items: stretch; gap: 6px; }
+.planner-add .planner-time-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.planner-add .planner-time-row label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 550; color: var(--ink-3); }
+.planner-add .planner-time-row span { flex: none; }
 .planner-add input { min-width: 0; width: 100%; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 7px; padding: 4px 8px; font-size: 13px; }
 .planner-add button { flex: none; }
 @media (min-width: 1450px) {

@@ -106,7 +106,7 @@ export default {
           <section class="dash-panel">
             <header class="dash-panel-head"><h2><Icon name="calendar"/>{{ $t('今日安排') }}</h2><button class="dash-text-link" type="button" @click="go('calendar',{date:todayKey()})">{{ $t('完整日历') }} <Icon name="arrow" :size="13"/></button></header>
             <div v-if="today.length" class="dash-agenda">
-              <button v-for="e in today" :key="e.key" type="button" :class="{done:e.done}" @click="visitAgenda(e)" :style="{'--entry':e.color}"><time>{{ $t(e.time) }}</time><i></i><span><strong>{{ $t(e.title) }}</strong><small>{{ $t(e.label) }}<template v-if="e.detail"> {{ $t('· {0}', e.detail) }}</template></small></span></button>
+              <button v-for="e in today" :key="e.key" type="button" :class="{done:e.done}" @click="visitAgenda(e)" :style="{'--entry':e.color}"><time>{{ $t(e.time) }}<small v-if="e.end">{{ $t('–{0}', e.end) }}</small></time><i></i><span><strong>{{ $t(e.title) }}</strong><small>{{ $t(e.label) }}<template v-if="e.detail"> {{ $t('· {0}', e.detail) }}</template></small></span></button>
             </div>
             <div v-else class="dash-small-empty"><Icon name="calendar"/>{{ $t('今日没有安排。') }}<button type="button" class="link" @click="go('calendar')">{{ $t('添加待办') }}</button></div>
           </section>
