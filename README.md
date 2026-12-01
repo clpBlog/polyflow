@@ -4,7 +4,9 @@
 
 PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365. Start the local demo with Node.js, or run a private workspace that you can open on your phone and computer.
 
-![浅色首页展示近期截止日期、课程资料、个人待办与全站助手入口](screenshots/polyflow-desktop.png)
+[![播放 PolyFlow 工作台演示（720p，约 65 秒）](screenshots/polyflow-desktop.png)](docs/polyflow-intro-720p.mp4)
+
+[在线播放工作台演示](docs/polyflow-intro-720p.mp4) · [下载高清演示视频（720p MP4）](https://github.com/clpBlog/polyflow/raw/refs/heads/main/docs/polyflow-intro-720p.mp4)
 
 ## 两分钟试用
 
