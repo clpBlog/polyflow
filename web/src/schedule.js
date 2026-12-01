@@ -32,14 +32,16 @@ export const scheduleByDay = computed(() => {
   for (const item of personalSchedule.value) {
     add(item.date, {
       key: "sched-" + item.id, kind: "schedule", id: item.id, title: item.title, label: "个人日程",
-      time: item.start, end: item.end, detail: [item.course, item.note].filter(Boolean).join(" · "),
+      date: item.date, time: item.start, end: item.end, course: item.course || "", note: item.note || "",
+      detail: [item.course, item.note].filter(Boolean).join(" · "),
       color: item.course ? courseColor(item.course) : "var(--red)", done: item.done
     });
   }
   for (const task of personalTasks.value) {
     add(task.date, {
       key: "task-" + task.id, kind: "task", id: task.id, title: task.title, label: "个人待办",
-      time: "全天", detail: task.course, color: "var(--ok)", done: task.done
+      date: task.date, time: "全天", priority: task.priority || "normal", course: task.course || "", note: task.note || "",
+      detail: [task.course, task.note].filter(Boolean).join(" · "), color: "var(--ok)", done: task.done
     });
   }
   const order = { due: 0, schedule: 1, event: 2, task: 3 };

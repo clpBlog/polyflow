@@ -40,7 +40,36 @@ test("the calendar merges HKT deadlines with events and tasks, clamps leap month
   assert.deepEqual(calendar.entries.value.map(e => e.title), ["准备讲义", "报告", "备考 506 案例复习", "课程讲座"]);
   const cell = calendar.cells.value.find(c => c.key === calendar.selected.value);
   assert.equal(cell.total, 4);
+  assert.equal(cell.all.length, 4);
   assert.deepEqual(cell.previews.map(e => e.kind), ["task", "due"]);
+
+  calendar.openHover(cell, { currentTarget: { getBoundingClientRect: () => ({ left: 200, top: 180, bottom: 268, width: 112 }) } });
+  assert.equal(calendar.hoverDay.value.key, "2028-02-29");
+  assert.equal(calendar.hoverDay.value.all.length, 4);
+  calendar.closeHoverNow();
+  assert.equal(calendar.hoverDay.value, null);
+
+  const schedEntry = calendar.entries.value.find(e => e.kind === "schedule");
+  calendar.beginEdit(schedEntry);
+  calendar.editForm.title = "备考 506：公司设立与董事职责";
+  calendar.editForm.start = "10:00";
+  calendar.editForm.end = "12:00";
+  calendar.editForm.note = "精读第 1-2 章";
+  await calendar.saveEdit();
+  const updatedSched = calendar.entries.value.find(e => e.kind === "schedule");
+  assert.equal(updatedSched.title, "备考 506：公司设立与董事职责");
+  assert.equal(updatedSched.time, "10:00");
+  assert.equal(updatedSched.end, "12:00");
+  assert.equal(updatedSched.note, "精读第 1-2 章");
+
+  const taskEntry = calendar.entries.value.find(e => e.kind === "task");
+  calendar.beginEdit(taskEntry);
+  calendar.editForm.title = "整理课堂讲义与错题";
+  calendar.editForm.note = "打印 PDF";
+  await calendar.saveEdit();
+  const updatedTask = calendar.entries.value.find(e => e.kind === "task");
+  assert.equal(updatedTask.title, "整理课堂讲义与错题");
+  assert.equal(updatedTask.note, "打印 PDF");
   assert.ok(calendar.cells.value.length % 7 === 0);
   const form = Tasks.setup();
   state.courses = [{ id: "1", code: "CS123", name: "字".repeat(100) }];

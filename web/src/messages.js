@@ -695,5 +695,21 @@ Object.assign(messages, {
   "加入所选 ({0})": "Add selected ({0})", "加入日程": "Add slot", "已加日程": "Scheduled",
   "已加入我的日程。": "Added to your schedule.", "日程同步未完成，可以安全重试。": "Could not finish saving the schedule. You can safely retry.",
   "查看日历": "View calendar",
-  "问问课程、截止日期，或让我按时间段定制日程…": "Ask about courses, deadlines, or plan a timed daily schedule…"
+  "问问课程、截止日期，或让我按时间段定制日程…": "Ask about courses, deadlines, or plan a timed daily schedule…",
+  "+{0} 项更多": "+{0} more",
+  "修改个人日程": "Edit schedule block",
+  "修改个人待办": "Edit personal task",
+  "转为全天待办": "Convert to all-day task",
+  "输入标题…": "Enter title…",
+  "标题": "Title",
+  "日期": "Date",
+  "修改待办标题…": "Edit task title…",
+  "备注说明": "Notes",
+  "选填备注说明…": "Optional notes…",
+  "备注或具体执行步骤（选填）…": "Notes or action steps (optional)…",
+  "提示：填写开始与结束时间可将此待办升级为具体时间段日程。": "Tip: Fill in start and end times to turn this task into a timed schedule block.",
+  "点击编辑": "Click to edit",
+  "点击条目可直接查看或修改": "Click any item to view or edit",
+  "日程已保存修改": "Schedule block updated",
+  "待办已保存修改": "Task updated"
 });

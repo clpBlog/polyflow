@@ -39,6 +39,7 @@ export default {
     }
     function visitAgenda(entry) {
       if (entry.kind === "due" || entry.assignment) open("assignment", entry.kind === "due" ? entry.id : entry.assignment);
+      else if (entry.kind === "schedule" || entry.kind === "task") go("calendar", { date: dayKey(new Date()), edit: entry.key });
       else go("calendar", { date: dayKey(new Date()) });
     }
     const courses = computed(() => {

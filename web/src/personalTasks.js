@@ -185,10 +185,16 @@ export async function updatePersonalTask(id, changes) {
   if (taskBusy.value || !changes || !validTaskEdit(changes)) return false;
   const fields = { ...changes };
   if (fields.title) fields.title = fields.title.trim();
-  if (taskSync.server) return saveToServer(id, "PATCH", fields);
-  refreshLocalTask(prefix + id);
-  const task = localTasks.get(id);
-  return Boolean(task && saveLocally({ ...task, ...fields }));
+  let saved;
+  if (taskSync.server) {
+    saved = await saveToServer(id, "PATCH", fields);
+  } else {
+    refreshLocalTask(prefix + id);
+    const task = localTasks.get(id);
+    saved = Boolean(task && saveLocally({ ...task, ...fields }));
+  }
+  if (saved) toast("待办已保存修改");
+  return saved;
 }
 
 export async function setTaskDone(id, done) {

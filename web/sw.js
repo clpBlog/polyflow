@@ -1,5 +1,5 @@
 // Cache the Vue shell on the first visit. Account responses stay on the network.
-const CACHE_NAME = "polyflow-vue-v1.0.1";
+const CACHE_NAME = "polyflow-vue-v1.0.2";
 const files = [
   "index.html", "styles/app.css", "styles/dashboard.css", "styles/courses.css", "styles/account.css", "styles/mail-reader.css", "styles/copilot.css", "assets/campus-hero.webp", "manifest.webmanifest", "assets/app-icon.svg", "assets/icon-512.png",
   "assets/icon-192.png", "vendor/vue.esm-browser.prod.js", "src/main.js", "src/App.js", "src/i18n.js", "src/messages.js", "src/mailReader.js",

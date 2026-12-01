@@ -188,6 +188,31 @@ export async function addPersonalSchedule(entry, requestId = "") {
   return saved;
 }
 
+export async function updatePersonalSchedule(id, changes) {
+  if (scheduleBusy.value || !changes) return false;
+  const current = personalSchedule.value.find(item => item.id === id);
+  if (!current) return false;
+  const merged = {
+    title: "title" in changes ? String(changes.title || "").trim() : current.title,
+    date: "date" in changes ? String(changes.date || "") : current.date,
+    start: "start" in changes ? String(changes.start || "") : current.start,
+    end: "end" in changes ? String(changes.end || "") : current.end,
+    course: "course" in changes ? String(changes.course || "") : (current.course || ""),
+    note: "note" in changes ? String(changes.note || "") : (current.note || "")
+  };
+  if (!validScheduleEdit(merged)) return false;
+  let saved;
+  if (scheduleSync.server) {
+    saved = await saveToServer(id, "PATCH", merged);
+  } else {
+    refreshLocalItem(prefix + id);
+    const local = localItems.get(id);
+    saved = Boolean(local && saveLocally({ ...local, ...merged }));
+  }
+  if (saved) toast("日程已保存修改");
+  return saved;
+}
+
 export async function setScheduleDone(id, done) {
   if (scheduleBusy.value) return;
   let saved;
