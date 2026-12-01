@@ -173,12 +173,12 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.88em
   -webkit-backdrop-filter: blur(12px);
 }
 .search-btn {
-  display: flex; align-items: center; gap: 10px; width: clamp(140px, 19vw, 310px); margin-left: auto;
-  padding: 8px 12px; border-radius: var(--r);
+  display: flex; align-items: center; gap: 10px; width: clamp(148px, 19vw, 310px); min-width: 0; margin-left: auto;
+  padding: 8px 12px; border-radius: var(--r); white-space: nowrap;
   background: var(--surface); border: 1px solid var(--line); color: var(--ink-3); font-size: 14px;
 }
 .search-btn:hover { border-color: var(--ink-3); }
-.search-btn span { flex: 1; }
+.search-btn span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 kbd { font: 500 11px/1 var(--sans); padding: 4px 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--ink-3); background: var(--surface-2); }
 .top-actions { margin-left: 0; display: flex; align-items: center; gap: 4px; }
 .icon-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r); color: var(--ink-2); position: relative; flex: none; }

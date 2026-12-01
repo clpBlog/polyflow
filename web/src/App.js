@@ -13,6 +13,7 @@ import InboxView from "./views/InboxView.js";
 import SettingsView from "./views/SettingsView.js";
 import { state, privateServer, go, open, close, toast, isAttendance, isResolved, unreadCount, isLive, needsLogin,
   browserCanvasNeedsLogin, dismissDemo, refreshWorkspace } from "./store.js";
+import { loadSchoolLoginStatus, schoolLoginState } from "./schoolLogin.js";
 import { fmt } from "./utils.js";
 
 const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, grades: GradesView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
@@ -58,8 +59,11 @@ export default {
       if (busy.value) return { tone: "busy", text: "正在同步", sub: "正在更新工作台数据" };
       if (state.integration.loading) return { tone: "busy", text: "正在连接", sub: "检查同步状态" };
       if (!state.integration.reachable) return { tone: "warn", text: "服务暂时离线", sub: "查看连接与设置" };
-      if (browserCanvasNeedsLogin.value || needsLogin.value) return { tone: "warn", text: "需要登录验证", sub: "前往设置查看 Canvas" };
-      if (state.canvasSync.error) return { tone: "warn", text: "Canvas 同步失败", sub: "查看最近同步记录" };
+      if ((browserCanvasNeedsLogin.value && !schoolLoginState.configured) || needsLogin.value) return { tone: "warn", text: "需要登录验证", sub: "前往设置查看 Canvas" };
+      if (state.canvasSync.error && !schoolLoginState.configured) return { tone: "warn", text: "Canvas 同步失败", sub: "查看最近同步记录" };
+      if (schoolLoginState.configured && browserCanvasNeedsLogin.value) {
+        return { tone: "ok", text: "Python 自动登录就绪", sub: state.courses.length + " 门课 · 直连读取中" };
+      }
       const stamp = state.canvasSync.lastSync;
       if (stamp) return { tone: state.canvasSync.warning ? "warn" : "ok", text: state.canvasSync.warning ? "Canvas 部分同步" : "Canvas 已同步",
         sub: fmt.time.format(new Date(stamp)) + " 同步 · " + state.courses.length + " 门课" };
@@ -99,6 +103,7 @@ export default {
       document.addEventListener("keydown", onKey);
       systemTheme?.addEventListener("change", onTheme);
       window.addEventListener("beforeinstallprompt", beforeInstall);
+      loadSchoolLoginStatus();
     });
     onBeforeUnmount(() => {
       document.removeEventListener("keydown", onKey);

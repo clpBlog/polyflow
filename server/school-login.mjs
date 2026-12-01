@@ -238,6 +238,32 @@ export function createSchoolLogin({ directory, canvasBaseUrl, getKey, envExtra =
     }
   }
 
+  async function fetchGrades() {
+    const loaded = await loadDecrypted();
+    if (!loaded?.creds?.username || !loaded?.creds?.password) {
+      throw new ApiError(409, "SCHOOL_LOGIN_UNCONFIGURED", "请先在「连接与设置」填写学校账号与密码，即可由 Python 自动同步各科真实出分。");
+    }
+    const canvasOrigin = checkOrigin();
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const res = await runPythonSaml("grades", {
+      canvasOrigin,
+      username: loaded.creds.username,
+      password: loaded.creds.password,
+      cookieJarPath
+    }, envExtra);
+
+    if (!res?.ok) {
+      throw new ApiError(409, res?.code || "GRADES_FETCH_FAILED", res?.message || "无法通过 Python 同步 Canvas 成绩。");
+    }
+    if (res.reauthenticated) {
+      writePrivateJson(storePath, { ...loaded.record, verifiedAt: new Date().toISOString() }).catch(() => {});
+    }
+    return {
+      courses: Array.isArray(res.courses) ? res.courses : [],
+      gradedItemsCount: Number(res.gradedItemsCount) || 0
+    };
+  }
+
   async function handle(req, res, path) {
     if (path !== "/api/school-login") return false;
     if (req.method === "GET") {
@@ -262,6 +288,7 @@ export function createSchoolLogin({ directory, canvasBaseUrl, getKey, envExtra =
     hasCredentials,
     saveAndVerify,
     clearCredentials,
-    fetchMaterial
+    fetchMaterial,
+    fetchGrades
   };
 }

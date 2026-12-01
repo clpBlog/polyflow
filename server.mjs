@@ -87,12 +87,12 @@ const materialViewer = createMaterialViewer({
   schoolLogin,
   complete: callDeepSeek
 });
-const gradebook = createGradebook({ directory: featureDirectory });
+const gradebook = createGradebook({ directory: featureDirectory, schoolLogin });
 const copilot = createWorkspaceCopilot({ directory: featureDirectory, privateMode: PRIVATE_MODE,
   canvasBaseUrl: CANVAS_BASE_URL, getKey: getEncryptionKey, complete: callDeepSeek });
 async function handleFeatures(req, res, path, options) {
   if (path === "/api/translations" || path === "/api/ai/translate-batch") await translations.handle(req, res, path);
-  else if (path === "/api/gradebook") await gradebook.handle(req, res, path);
+  else if (path === "/api/gradebook" || path === "/api/gradebook/sync-canvas") await gradebook.handle(req, res, path);
   else if (path === "/api/school-login") await schoolLogin.handle(req, res, path);
   else if (path.startsWith("/api/mail-reader/")) await mailReader.handle(req, res, path);
   else if (path.startsWith("/api/materials/")) await materialViewer.handle(req, res, path, { ...options, localMaterials: undefined });

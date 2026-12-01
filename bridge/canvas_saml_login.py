@@ -570,6 +570,148 @@ def _resolve_and_fetch_once(opener: urllib.request.OpenerDirector, canvas_origin
     }
 
 
+def _fetch_grades_once(opener: urllib.request.OpenerDirector, canvas_origin: str) -> dict:
+    courses, status, final_url = _api_get_json(
+        opener,
+        f"{canvas_origin}/api/v1/courses?enrollment_state=active&include[]=total_scores&per_page=50",
+        timeout=20,
+    )
+    if status == 401 or _is_login_url(final_url, canvas_origin):
+        raise SchoolLoginError("SESSION_EXPIRED", "会话已过期")
+    if status != 200 or not isinstance(courses, list):
+        raise SchoolLoginError("GRADES_FETCH_FAILED", "暂时无法从 Canvas 读取课程成绩列表。")
+
+    out_courses = []
+    graded_items_total = 0
+
+    for c in courses:
+        if not isinstance(c, dict) or not c.get("id") or not c.get("name"):
+            continue
+        cid = str(c["id"])
+        cname = str(c.get("name") or "").strip()
+        ccode = str(c.get("course_code") or "").strip()
+        apply_weights = bool(c.get("apply_assignment_group_weights"))
+        enr_list = c.get("enrollments")
+        enr = enr_list[0] if isinstance(enr_list, list) and enr_list and isinstance(enr_list[0], dict) else {}
+        cur_score = enr.get("computed_current_score")
+        canvas_score = round(float(cur_score), 2) if isinstance(cur_score, (int, float)) and not isinstance(cur_score, bool) else None
+
+        groups, g_status, g_final = _api_get_json(
+            opener,
+            f"{canvas_origin}/api/v1/courses/{cid}/assignment_groups?include[]=assignments&include[]=submission&per_page=100",
+            timeout=20,
+        )
+        if g_status == 401 or _is_login_url(g_final, canvas_origin):
+            raise SchoolLoginError("SESSION_EXPIRED", "会话已过期")
+
+        parsed_groups = []
+        flat_items = []
+        if g_status == 200 and isinstance(groups, list):
+            for g in groups:
+                if not isinstance(g, dict):
+                    continue
+                gw = float(g.get("group_weight") or 0.0)
+                g_items = []
+                for a in g.get("assignments") or []:
+                    if not isinstance(a, dict) or not a.get("id") or not a.get("name"):
+                        continue
+                    if a.get("published") is False or a.get("omit_from_final_grade") is True:
+                        continue
+                    aname = str(a["name"]).strip()
+                    pts = float(a.get("points_possible") or 0.0)
+                    if pts <= 1.0 and re.search(r"class[-_\s]*attendance", aname, re.I):
+                        continue
+                    sub = a.get("submission") if isinstance(a.get("submission"), dict) else {}
+                    raw_score = sub.get("score")
+                    score = round(float(raw_score), 3) if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool) else None
+                    wf = str(sub.get("workflow_state") or "unsubmitted").lower()
+                    if score is not None:
+                        st = "graded"
+                        graded_items_total += 1
+                    elif wf in ("submitted", "pending_review"):
+                        st = "submitted"
+                    elif wf == "graded":
+                        st = "graded"
+                    else:
+                        st = "unsubmitted"
+                    entry = {
+                        "id": f"ca-{a['id']}",
+                        "title": aname[:200],
+                        "pts": max(0.0, pts),
+                        "maxScore": round(pts, 2) if pts > 0 else 100,
+                        "score": score,
+                        "status": st,
+                        "weight": 0.0,
+                    }
+                    g_items.append(entry)
+                    flat_items.append(entry)
+                if g_items:
+                    parsed_groups.append((gw, g_items))
+
+        total_group_weight = sum(max(0.0, gw) for gw, _ in parsed_groups)
+        if apply_weights and total_group_weight > 0:
+            for gw, g_items in parsed_groups:
+                if gw <= 0:
+                    continue
+                g_pts = sum(it["pts"] for it in g_items)
+                if g_pts > 0:
+                    running = 0.0
+                    pos = [it for it in g_items if it["pts"] > 0]
+                    for idx_p, it in enumerate(pos):
+                        if idx_p == len(pos) - 1:
+                            it["weight"] = round(max(0.0, gw - running), 1)
+                        else:
+                            w = round((it["pts"] / g_pts) * gw, 1)
+                            it["weight"] = w
+                            running += w
+                else:
+                    share = round(gw / len(g_items), 1)
+                    for idx_p, it in enumerate(g_items):
+                        it["weight"] = round(max(0.0, gw - share * (len(g_items) - 1)), 1) if idx_p == len(g_items) - 1 else share
+        elif flat_items:
+            flat_items = flat_items[:60]
+            pos = [it for it in flat_items if it["pts"] > 0]
+            total_pts = sum(it["pts"] for it in pos)
+            if total_pts > 0:
+                running = 0.0
+                for idx_p, it in enumerate(pos):
+                    if idx_p == len(pos) - 1:
+                        it["weight"] = round(max(0.0, 100.0 - running), 1)
+                    else:
+                        w = round((it["pts"] / total_pts) * 100.0, 1)
+                        it["weight"] = w
+                        running += w
+            else:
+                share = round(100.0 / len(flat_items), 1)
+                for idx_p, it in enumerate(flat_items):
+                    it["weight"] = round(max(0.0, 100.0 - share * (len(flat_items) - 1)), 1) if idx_p == len(flat_items) - 1 else share
+
+        clean_items = [
+            {
+                "id": it["id"],
+                "title": it["title"],
+                "weight": it["weight"],
+                "score": it["score"],
+                "maxScore": it["maxScore"],
+                "status": it["status"],
+            }
+            for it in flat_items[:60]
+        ]
+
+        out_courses.append({
+            "courseKey": cid,
+            "name": cname[:200],
+            "code": ccode[:60],
+            "canvasCurrentScore": canvas_score,
+            "items": clean_items,
+        })
+
+    return {
+        "courses": out_courses,
+        "gradedItemsCount": graded_items_total,
+    }
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -623,6 +765,22 @@ def main() -> int:
                 perform_saml_login(opener, canvas_origin, username, password)
                 _save_cookies(cj, jar_path)
                 result = _resolve_and_fetch_once(opener, canvas_origin, source_url, out_path, max_bytes)
+                _save_cookies(cj, jar_path)
+                print(json.dumps({"ok": True, **result, "reauthenticated": True}))
+                return 0
+
+        if mode == "grades":
+            try:
+                result = _fetch_grades_once(opener, canvas_origin)
+                _save_cookies(cj, jar_path)
+                print(json.dumps({"ok": True, **result}))
+                return 0
+            except SchoolLoginError as first_err:
+                if first_err.code != "SESSION_EXPIRED":
+                    raise
+                perform_saml_login(opener, canvas_origin, username, password)
+                _save_cookies(cj, jar_path)
+                result = _fetch_grades_once(opener, canvas_origin)
                 _save_cookies(cj, jar_path)
                 print(json.dumps({"ok": True, **result, "reauthenticated": True}))
                 return 0

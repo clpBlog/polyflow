@@ -100,6 +100,9 @@ export function evaluateCoursePlan(plan, scaleId = "polyu43") {
   if (remainingWeight <= 0 && gradedWeight > 0) {
     requiredRemainingPercent = 0;
     targetStatus = earnedWeighted + 1e-9 >= targetBand.min ? "achieved" : "impossible";
+  } else if (gradedWeight <= 0) {
+    requiredRemainingPercent = targetBand.min;
+    targetStatus = "pending";
   } else if (remainingWeight > 0) {
     const neededWeighted = targetBand.min - earnedWeighted;
     if (neededWeighted <= 0) {
@@ -131,8 +134,8 @@ export function evaluateCoursePlan(plan, scaleId = "polyu43") {
   };
 }
 
-export function isNonCreditCourseTitle(name = "") {
-  return /academic integrity|it security|online tutorial|extracurricular|orientation|clc\b/i.test(name);
+export function isNonCreditCourseTitle(name = "", code = "") {
+  return /academic integrity|it security|online tutorial|extracurricular|orientation|\bclc\b|understanding china|uchksar|polyu1002|认识中国|香港特别行政区|学术诚信|课外课程|安全在线培训/i.test(`${name} ${code}`);
 }
 
 const initialLocal = readStorage(STORAGE_KEY, { scale: "polyu43", courses: [] });
@@ -143,6 +146,7 @@ export const gradebook = reactive({
   courses: Array.isArray(initialLocal?.courses) ? initialLocal.courses : [],
   loading: false,
   saving: false,
+  syncingCanvas: false,
   loaded: !privateServer,
   error: ""
 });
@@ -213,6 +217,30 @@ export function saveGradebook() {
   return saveQueue;
 }
 
+export async function syncGradesFromCanvas({ silent = false } = {}) {
+  if (gradebook.syncingCanvas) return false;
+  gradebook.syncingCanvas = true;
+  try {
+    const res = await api("./api/gradebook/sync-canvas", { method: "POST", body: {} });
+    if (Number.isSafeInteger(res?.revision)) {
+      gradebook.revision = res.revision;
+      gradebook.scale = res.scale === "std40" ? "std40" : "polyu43";
+      gradebook.courses = Array.isArray(res.courses) ? res.courses : [];
+      persistLocal();
+    }
+    if (!silent) {
+      const cnt = Number(res?.gradedItemsCount) || 0;
+      toast(cnt > 0 ? `已从 Canvas 同步最新成绩（更新 ${cnt} 项已出分考核）` : "已从 Canvas 同步各科作业与测验结构");
+    }
+    return true;
+  } catch (error) {
+    if (!silent) toast(error?.message || "暂时无法从 Canvas 同步成绩，请先在设置页填写学校账号。");
+    return false;
+  } finally {
+    gradebook.syncingCanvas = false;
+  }
+}
+
 export function ensureSyncedCoursesInGradebook() {
   let added = false;
   const byKey = new Map(gradebook.courses.map(c => [c.courseKey, c]));
@@ -225,7 +253,7 @@ export function ensureSyncedCoursesInGradebook() {
       if (c.code && !existing.code) existing.code = c.code;
       continue;
     }
-    const nonCredit = isNonCreditCourseTitle(c.name);
+    const nonCredit = isNonCreditCourseTitle(c.name, c.code || "");
     const created = {
       courseKey: key,
       name: c.name || key,
@@ -246,9 +274,20 @@ export function ensureSyncedCoursesInGradebook() {
   return added;
 }
 
-export const evaluatedCourses = computed(() =>
-  gradebook.courses.map(c => evaluateCoursePlan(c, gradebook.scale))
-);
+export const evaluatedCourses = computed(() => {
+  const list = gradebook.courses.map(c => evaluateCoursePlan(c, gradebook.scale));
+  return list.slice().sort((a, b) => {
+    // 1. Credit-bearing GPA courses before Pass/Fail non-GPA modules
+    const aGpa = a.includeGpa && a.credits > 0 ? 1 : 0;
+    const bGpa = b.includeGpa && b.credits > 0 ? 1 : 0;
+    if (aGpa !== bGpa) return bGpa - aGpa;
+    // 2. Courses with graded scores first so active results stand out immediately
+    const aHas = a.gradedCount > 0 ? 1 : 0;
+    const bHas = b.gradedCount > 0 ? 1 : 0;
+    if (aHas !== bHas) return bHas - aHas;
+    return 0;
+  });
+});
 
 export const gpaSummary = computed(() => {
   const scale = GRADE_SCALES[gradebook.scale] || GRADE_SCALES.polyu43;
