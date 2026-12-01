@@ -6,6 +6,7 @@ import HomeView from "./views/HomeView.js";
 import AssignmentsView from "./views/AssignmentsView.js";
 import MaterialsView from "./views/MaterialsView.js";
 import CalendarView from "./views/CalendarView.js";
+import GradesView from "./views/GradesView.js";
 import MailReaderView from "./views/MailReaderView.js";
 import { logoutOwner } from "./components/OwnerAccount.js";
 import InboxView from "./views/InboxView.js";
@@ -14,7 +15,7 @@ import { state, privateServer, go, open, close, toast, isAttendance, isResolved,
   browserCanvasNeedsLogin, dismissDemo, refreshWorkspace } from "./store.js";
 import { fmt } from "./utils.js";
 
-const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
+const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, grades: GradesView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
 
 export default {
   components: { Icon, Overlays, WorkspaceCopilot },
@@ -24,6 +25,7 @@ export default {
       { route: "assignments", label: "作业与测验", short: "作业", icon: "task", count: state.assignments.filter(a => !isAttendance(a) && !isResolved(a)).length },
       { route: "materials", label: "课程资料", short: "资料", icon: "folder", count: state.materials.length },
       { route: "calendar", label: "日程日历", short: "日历", icon: "calendar" },
+      { route: "grades", label: "成绩与算分", short: "算分", icon: "graduation", count: state.courses.length || undefined },
       { route: "mail-reader", label: "邮件轻读", short: "轻读", icon: "sparkles" },
       { route: "inbox", label: "重点邮件", short: "邮件", icon: "mail", count: unreadCount.value, accent: true },
       { route: "settings", label: "连接与设置", short: "设置", icon: "sliders" }
@@ -179,7 +181,7 @@ export default {
         <a v-for="n in nav.slice(0,4)" :key="n.route" :href="'#' + n.route" :class="{ on: state.route === n.route }" :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
           <span class="tab-icon"><Icon :name="n.icon" :size="20" /></span>{{ $t(n.short) }}
         </a>
-        <button type="button" :class="{on: ['mail-reader','inbox','settings'].includes(state.route)}" @click="state.menuOpen = true"><span class="tab-icon"><Icon name="more" :size="20" /></span>{{ $t('更多') }}</button>
+        <button type="button" :class="{on: ['grades','mail-reader','inbox','settings'].includes(state.route)}" @click="state.menuOpen = true"><span class="tab-icon"><Icon name="more" :size="20" /></span>{{ $t('更多') }}</button>
       </nav>
     </div>
     <button v-if="!copilotOpen && !state.overlay" class="copilot-fab" type="button" aria-controls="workspace-copilot" :aria-expanded="false" @click="toggleCopilot">

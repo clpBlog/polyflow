@@ -12,6 +12,7 @@ import { readCanvasFeed, readFlaggedMail } from "../../server/browser-visible.mj
 // Resolve the deployed reader for each sync. Updating a school-page parser should
 // not require restarting the browser while its owner is signed in.
 const canvasReaderPath = resolve(dirname(process.argv[1]), "../../server/browser-canvas.mjs");
+const canvasMaterialPath = resolve(dirname(process.argv[1]), "../../server/browser-canvas-material.mjs");
 const mailReaderPath = resolve(dirname(process.argv[1]), "../../server/browser-mail-reader.mjs");
 const mailReaderRoutes = new Set(["/outlook/scan", "/outlook/current", "/outlook/locate"]);
 
@@ -34,15 +35,16 @@ function json(res, status, body) {
 }
 
 function createControl(canvasOrigin) {
-  return http.createServer({ requestTimeout: 15000, headersTimeout: 5000 }, async (req, res) => {
+  return http.createServer({ requestTimeout: 45000, headersTimeout: 5000 }, async (req, res) => {
     const mailReader = req.method === "POST" && mailReaderRoutes.has(req.url);
-    if (req.headers["transfer-encoding"] || (!mailReader && Number(req.headers["content-length"] || 0) !== 0)) {
+    const canvasMaterial = req.method === "POST" && req.url === "/canvas/material";
+    if (req.headers["transfer-encoding"] || (!(mailReader || canvasMaterial) && Number(req.headers["content-length"] || 0) !== 0)) {
       return json(res, 400, { code: "BROWSER_BODY", message: "浏览器同步请求不接受附加内容。" });
     }
     if (req.method === "GET" && req.url === "/status") {
       return json(res, 200, { ready: Boolean(chrome?.connected && !stopping) });
     }
-    if (req.method !== "POST" || (!mailReader && !["/canvas/feed", "/canvas/courses", "/outlook/flagged"].includes(req.url))) {
+    if (req.method !== "POST" || (!(mailReader || canvasMaterial) && !["/canvas/feed", "/canvas/courses", "/outlook/flagged"].includes(req.url))) {
       return json(res, 404, { code: "BROWSER_ROUTE", message: "没有这个浏览器接口。" });
     }
     const browser = chrome;
@@ -59,6 +61,24 @@ function createControl(canvasOrigin) {
         const { readCanvasCourses } = await import(pathToFileURL(await realpath(canvasReaderPath)).href);
         result = await readCanvasCourses(browser, canvasOrigin);
       }
+      else if (canvasMaterial) {
+        const input = await readJson(req, 64 * 1024);
+        const { fetchCanvasMaterial } = await import(pathToFileURL(await realpath(canvasMaterialPath)).href);
+        const fetched = await fetchCanvasMaterial(browser, canvasOrigin, input);
+        if (fetched?.binary) {
+          if (!res.destroyed) {
+            res.writeHead(200, {
+              "Content-Type": "application/octet-stream",
+              "X-Material-Meta": Buffer.from(JSON.stringify(fetched.meta)).toString("base64url"),
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff"
+            });
+            res.end(fetched.binary);
+          }
+          return;
+        }
+        result = fetched;
+      }
       else if (mailReader) {
         const input = await readJson(req, 512 * 1024);
         const { runMailBrowser } = await import(pathToFileURL(await realpath(mailReaderPath)).href);
@@ -71,6 +91,8 @@ function createControl(canvasOrigin) {
       // The reader's application errors contain fixed local text. Browser/DevTools
       // exceptions can contain private URLs, DOM snippets or account details.
       if (req.url === "/canvas/courses" && ["CANVAS_BROWSER_LOGIN_REQUIRED", "BROWSER_CANVAS_INCOMPLETE"].includes(error?.code)) {
+        json(res, 409, { code: error.code });
+      } else if (canvasMaterial && error?.status === 409 && /^(?:CANVAS_|MATERIAL_)[A-Z_]+$/.test(error.code)) {
         json(res, 409, { code: error.code });
       } else if (mailReader && error.status === 409 && /^OUTLOOK_[A-Z_]+$/.test(error.code)) {
         json(res, 409, { code: error.code });

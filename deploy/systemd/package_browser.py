@@ -29,9 +29,9 @@ STATIC_FILES = frozenset("""
 .dockerignore .env.example Dockerfile compose.yaml LICENSE README.md SECURITY.md package.json
 server.mjs index.html app.js styles.css sw.js manifest.webmanifest
 assets/app-icon.svg
-bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py
+bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/material_reader.py
 web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png
-web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/account.css web/styles/copilot.css
+web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css
 server/owner-login.html
 web/index.html web/manifest.webmanifest web/styles/app.css web/sw.js web/src/main.js
 web/vendor/VUE-LICENSE web/vendor/vue.esm-browser.prod.js
@@ -143,7 +143,7 @@ def smoke_test(app, node):
         status, body = get("/", True)
         if status != 200 or b'data-deployment="private"' not in body:
             raise RuntimeError("Unpacked server did not return its private workspace")
-        for endpoint, field in (("/api/translations", "items"), ("/api/mail-reader/state", "revision"), ("/api/copilot/state", "revision"), ("/api/personal-schedule", "items")):
+        for endpoint, field in (("/api/translations", "items"), ("/api/mail-reader/state", "revision"), ("/api/copilot/state", "revision"), ("/api/personal-schedule", "items"), ("/api/gradebook", "revision")):
             status, body = get(endpoint, True)
             if status != 200 or field not in json.loads(body) or get(endpoint)[0] != 401:
                 raise RuntimeError(f"Unpacked private API failed: {endpoint}")
@@ -151,7 +151,7 @@ def smoke_test(app, node):
         if status != 200 or b"<form" not in body:
             raise RuntimeError("Unpacked server did not return its sign-in form")
         for path in ("/src/main.js", "/vendor/vue.esm-browser.prod.js", "/assets/icon-192.png",
-                     "/src/views/MailReaderView.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css"):
+                     "/src/views/MailReaderView.js", "/src/views/GradesView.js", "/src/components/MaterialReaderModal.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/src/gradebook.js", "/styles/grades.css", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css"):
             if get(path, True)[0] != 200:
                 raise RuntimeError(f"Unpacked workspace is missing {path}")
     finally:

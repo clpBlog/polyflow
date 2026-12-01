@@ -23,10 +23,20 @@ export default {
     const chosenType = computed(() => types.find(t => t.id === type.value));
     const list = computed(() => {
       const q = query.value.trim().toLowerCase();
-      return state.materials.filter(m => matchesCourse(m, course.value, courses.value)
-        && (!savedOnly.value || state.saved.has(m.id))
-        && (!chosenType.value?.types || chosenType.value.types.includes(String(m.type).toUpperCase()))
-        && (!q || [m.title, m.course, m.meta, m.moduleName, m.type, materialType(m)[0]].map(text => searchableText(state.translations, text)).join(" ").toLowerCase().includes(q)));
+      return state.materials.filter(m => {
+        const upper = String(m.type || "").toUpperCase();
+        const kindGroup = materialType(m)[2];
+        const matchesKind = !chosenType.value?.types || (
+          chosenType.value.id === "pdf" ? (upper === "PDF" || kindGroup === "pdf")
+          : chosenType.value.id === "slides" ? (upper === "SLIDES" || kindGroup === "slides")
+          : chosenType.value.id === "docs" ? (chosenType.value.types.includes(upper) || kindGroup === "page" || kindGroup === "file")
+          : (chosenType.value.types.includes(upper) && kindGroup === "link") || kindGroup === "video"
+        );
+        return matchesCourse(m, course.value, courses.value)
+          && (!savedOnly.value || state.saved.has(m.id))
+          && matchesKind
+          && (!q || [m.title, m.course, m.meta, m.moduleName, m.type, materialType(m)[0]].map(text => searchableText(state.translations, text)).join(" ").toLowerCase().includes(q));
+      });
     });
     const groups = computed(() => {
       const grouped = new Map();

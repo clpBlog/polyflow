@@ -195,6 +195,7 @@ function readMaterials({ origin, courseId, path, account, files, expandedPanels 
     let type = 'FILE';
     if (/\.pdf$/i.test(title)) type = 'PDF';
     else if (/\.(?:pptx?|key)$/i.test(title)) type = 'SLIDES';
+    else if (/\.(?:docx?|rtf|odt|txt|md|csv|xlsx?)$/i.test(title)) type = 'FILE';
     else if (/\.(?:zip|rar|7z|tar|gz)$/i.test(title)) type = 'ZIP';
     else if (/\.(?:mp4|mov|mkv)$|recording|panopto|video/i.test(title)) type = 'VIDEO';
     else if (/wiki_?page/.test(hints) || match[2].startsWith('pages/') || has('.icon-page')) type = 'PAGE';

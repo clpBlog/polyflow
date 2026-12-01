@@ -6,7 +6,7 @@ import { serializeWrite, writePrivateJson } from "./private-json.mjs";
 import { buildCopilotContext } from "./copilot-context.mjs";
 
 const scopes = new Set(["all", "page", "study", "life"]);
-const routes = new Set(["home", "assignments", "materials", "calendar", "mail-reader", "inbox", "settings"]);
+const routes = new Set(["home", "assignments", "materials", "calendar", "grades", "mail-reader", "inbox", "settings"]);
 const kinds = new Set(["assignment", "material", "course", "task", "event", "mail"]);
 const sourceFields = ["id", "kind", "title", "subtitle", "course", "recordId", "courseId", "href", "route", "date"];
 const maxContext = 90_000;

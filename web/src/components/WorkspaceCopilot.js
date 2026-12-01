@@ -24,7 +24,7 @@ const quickPrompts = [
   ["mail", "结合邮件与课程，这周有哪些待处理事项？"]
 ];
 const routeLabels = {
-  home: "今日概览", assignments: "作业与测验", materials: "课程资料", calendar: "日程日历",
+  home: "今日概览", assignments: "作业与测验", materials: "课程资料", calendar: "日程日历", grades: "成绩与算分",
   inbox: "重点邮件", "mail-reader": "邮件轻读", settings: "连接与设置"
 };
 
@@ -129,6 +129,7 @@ export default {
       }
     }
     function materialLink(source) {
+      if (source.kind === "material" && source.recordId && state.materials.some(m => m.id === source.recordId)) return "";
       return source.kind === "material" ? safeMaterialHref(source.href, state.integration.canvas.baseUrl) : "";
     }
     function follow(source) {
@@ -137,7 +138,10 @@ export default {
       close(false);
       if (source.kind === "assignment") open("assignment", id);
       else if (source.kind === "course") go("assignments", { course: source.courseId || id, filter: "all" });
-      else if (source.kind === "material") go("materials", source.courseId ? { course: source.courseId } : { query: source.title });
+      else if (source.kind === "material") {
+        if (state.materials.some(m => m.id === id)) open("material", id);
+        else go("materials", source.courseId ? { course: source.courseId } : { query: source.title });
+      }
       else if (source.kind === "mail") {
         if (source.route === "mail-reader") go("mail-reader", { mail: id });
         else if (state.mails.some(m => m.id === id)) openMail(id);

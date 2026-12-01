@@ -18,7 +18,13 @@ const types = {
   DISCUSSION: ["讨论", "mail", "page"]
 };
 export function materialType(item) {
-  return types[String(item.type || "").toUpperCase()] || ["资料", "file", "file"];
+  const title = String(item?.title || "").trim();
+  if (/\.pdf$/i.test(title)) return ["PDF 讲义", "file", "pdf"];
+  if (/\.(?:pptx?|key)$/i.test(title)) return ["PPT 幻灯片", "layers", "slides"];
+  if (/\.(?:docx?|rtf|odt)$/i.test(title)) return ["Word 文档", "file", "page"];
+  if (/\.(?:xlsx?|csv)$/i.test(title)) return ["表格数据", "file", "file"];
+  if (/\.(?:zip|rar|7z|tar|gz)$/i.test(title)) return ["压缩文件", "download", "file"];
+  return types[String(item?.type || "").toUpperCase()] || ["资料", "file", "file"];
 }
 export function materialModule(item) {
   if (item.moduleName) return item.moduleName;
@@ -42,20 +48,18 @@ export default {
         return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
       } catch { return null; }
     });
-    return { saved, kind, detail, href, courseColor, toggleSaved, openDemo: () => openMaterial({ title: props.m.title }) };
+    return { saved, kind, detail, href, courseColor, toggleSaved, preview: () => openMaterial(props.m) };
   },
   template: /* html */ `
     <article class="cw-material" :class="['cw-file-' + kind[2], { 'cw-material-compact': compact }]">
-      <component :is="href ? 'a' : 'button'" class="cw-material-open" :href="href || undefined" :type="href ? undefined : 'button'"
-        :target="href ? '_blank' : undefined" :rel="href ? 'noopener noreferrer' : undefined"
-        :disabled="!href && !!m.source" :aria-label="$t('打开资料：' + m.title)" @click="!href && !m.source && openDemo()">
+      <button class="cw-material-open" type="button" :aria-label="$t('预览资料：' + m.title)" @click="preview()">
         <span class="cw-format"><span class="cw-file-icon"><Icon :name="kind[1]" :size="20" /></span><small>{{ $t(kind[0]) }}</small></span>
         <span class="cw-file-body"><strong>{{ $t(m.title) }}</strong>
           <span v-if="detail && !compact" class="cw-file-detail">{{ $t(detail) }}</span>
           <span v-if="compact" class="cw-file-detail">{{ $t(kind[0]) }}<template v-if="m.updated && m.updated !== '来自浏览器会话'"> {{ $t('· {0}', m.updated) }}</template></span>
         </span>
-        <span v-if="!compact" class="cw-file-footer"><span class="cw-course-name" :style="{ '--course': courseColor(m.course) }"><i></i>{{ $t(m.course || '课程资料') }}</span><Icon name="external" :size="13" /></span>
-      </component>
+        <span v-if="!compact" class="cw-file-footer"><span class="cw-course-name" :style="{ '--course': courseColor(m.course) }"><i></i>{{ $t(m.course || '课程资料') }}</span><Icon name="book" :size="13" /></span>
+      </button>
       <button class="cw-bookmark" type="button" :class="{ active: saved }" :aria-pressed="saved" :aria-label="$t((saved ? '取消收藏：' : '收藏：') + m.title)"
         :title="$t(saved ? '取消收藏' : '收藏')" @click="toggleSaved(m.id)"><Icon name="bookmark" :size="16" /></button>
     </article>`

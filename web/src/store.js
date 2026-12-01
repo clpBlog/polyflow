@@ -6,7 +6,7 @@ import { createWorkspaceSync, preferenceDefaults } from "./workspaceState.js";
 import { demoAssignments, demoMaterials, demoMails, demoEvents } from "./demo.js";
 import { api, daysUntil, readStorage, writeStorage, dayKey, fmt } from "./utils.js";
 
-const ROUTES = ["home", "assignments", "materials", "calendar", "mail-reader", "inbox", "settings"];
+const ROUTES = ["home", "assignments", "materials", "calendar", "grades", "mail-reader", "inbox", "settings"];
 const DEMO_COUNTS = { courses: 5, assignments: 7, materials: 7 };
 export const privateServer = document.documentElement.dataset.deployment === "private";
 
@@ -179,6 +179,10 @@ export function toggleSaved(id) {
   workspace.changed("saved", id, state.saved.has(id));
 }
 export function openMaterial(m) {
+  if (m?.id) {
+    open("material", m.id);
+    return;
+  }
   if (m?.source) window.open(m.source, "_blank", "noopener");
   else toast(`演示资料：连接 Canvas 后可直接打开“${m?.title}”`);
 }

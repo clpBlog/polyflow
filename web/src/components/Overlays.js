@@ -1,5 +1,6 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import Icon from "./Icon.js";
+import MaterialReaderModal from "./MaterialReaderModal.js";
 import { CourseTag } from "./ui.js";
 import { makeTranslator } from "../i18n.js";
 import { personalTasks, setTaskDone, taskBusy } from "../personalTasks.js";
@@ -110,6 +111,7 @@ const SearchPalette = {
     function pick(item) {
       if (!item) return;
       if (item.type === "assignment") open("assignment", item.id);
+      else if (item.type === "material") open("material", item.id);
       else if (item.type === "mail") openMail(item.id);
       else {
         close();
@@ -360,12 +362,13 @@ const DeepSeekDialog = {
 };
 
 export default {
-  components: { AssignmentDrawer, SearchPalette, CalendarDialog, CanvasDialog, OutlookDialog, DeepSeekDialog },
+  components: { AssignmentDrawer, MaterialReaderModal, SearchPalette, CalendarDialog, CanvasDialog, OutlookDialog, DeepSeekDialog },
   setup() {
     return { state };
   },
   template: /* html */ `
     <AssignmentDrawer v-if="state.overlay?.type === 'assignment'" :id="state.overlay.id" :key="state.overlay.id" />
+    <MaterialReaderModal v-else-if="state.overlay?.type === 'material'" :id="state.overlay.id" :key="'mat-' + state.overlay.id" />
     <SearchPalette v-else-if="state.overlay?.type === 'search'" />
     <CalendarDialog v-else-if="state.overlay?.type === 'calendar'" />
     <CanvasDialog v-else-if="state.overlay?.type === 'canvas'" />

@@ -1,5 +1,6 @@
 // A read-only projection for Ask PolyFlow. The model receives display data and
 // opaque citation IDs. Navigation targets stay in the server-side source list.
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createReaderStore } from "./mail-reader-state.mjs";
@@ -198,8 +199,16 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
     for (const m of materials) if (m) {
       const courseId = courseIdFor(m);
       const moduleName = clip(m.moduleName || m.meta).replace(/\s*[·•]\s*Canvas\s*$/i, "").trim();
+      let cachedText = "";
+      if (m.id && m.source) {
+        const hash = createHash("sha256").update(`${m.id}\n${m.source}`).digest("hex");
+        try {
+          const parsed = JSON.parse(await readFile(join(directory, "material-cache", `${hash}.json`), "utf8"));
+          if (typeof parsed?.text === "string") cachedText = parsed.text;
+        } catch {}
+      }
       add("material", m, m.title, { course:byId.get(courseId) || clip(m.course || m.code), type:clip(m.type, 40), module:moduleName,
-        saved:saved.has(m.id) || (!privateMode && m.saved === true) },
+        saved:saved.has(m.id) || (!privateMode && m.saved === true), ...(cachedText ? { excerpt:bodyExcerpt({ body:cachedText }, terms) } : {}) },
         {route:"materials", courseId, href:canvasLink(m.source || m.href, canvasBaseUrl, courseId)}, "materials");
     }
   }
