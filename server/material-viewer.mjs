@@ -178,6 +178,7 @@ export function createMaterialViewer({
   canvasBaseUrl,
   canvasToken = "",
   browserSocket = process.env.POLYFLOW_BROWSER_SOCKET,
+  schoolLogin = null,
   complete,
   browserMaterialRequest = readBrowserMaterial
 }) {
@@ -233,7 +234,9 @@ export function createMaterialViewer({
     try { sourceUrl = new URL(record.source); } catch {
       throw new ApiError(400, "INVALID_MATERIAL_URL", "资料原始链接无效。");
     }
-    if (sourceUrl.origin !== campusOrigin || sourceUrl.protocol !== "https:") {
+    const allowLoopback = process.env.POLYFLOW_ALLOW_LOOPBACK_IDP === "1" &&
+      sourceUrl.protocol === "http:" && ["127.0.0.1", "localhost"].includes(sourceUrl.hostname);
+    if (sourceUrl.origin !== campusOrigin || (sourceUrl.protocol !== "https:" && !allowLoopback)) {
       return {
         ...demoParsedPayload(record),
         format: "external",
@@ -264,12 +267,22 @@ export function createMaterialViewer({
       await mkdir(cacheDir, { recursive: true, mode: 0o700 });
       let fetched;
       const activeToken = providers.canvasAccessToken || canvasToken;
-      if (browserSocket) {
-        fetched = await browserMaterialRequest(browserSocket, { url: record.source, courseId: record.courseId || "" });
+      if (schoolLogin && (await schoolLogin.hasCredentials())) {
+        try {
+          fetched = await schoolLogin.fetchMaterial(record.source, MAX_MATERIAL_BYTES);
+        } catch (err) {
+          if (browserSocket && err?.code === "SCHOOL_MFA_REQUIRED") {
+            fetched = await browserMaterialRequest(browserSocket, { url: record.source, courseId: record.courseId || "" });
+          } else {
+            throw err;
+          }
+        }
       } else if (activeToken) {
         fetched = await fetchViaCanvasToken(record.source, campusOrigin, activeToken);
+      } else if (browserSocket) {
+        fetched = await browserMaterialRequest(browserSocket, { url: record.source, courseId: record.courseId || "" });
       } else {
-        throw new ApiError(409, "MATERIAL_SOURCE_UNAVAILABLE", "当前数据源仅包含链接，请在服务器 Chrome 或 API Token 模式下预览课件内容。");
+        throw new ApiError(409, "SCHOOL_LOGIN_UNCONFIGURED", "尚未配置学校账号。请在下方或设置页填写学号与密码，由服务端 Python 自动登录读取课件。");
       }
 
       if (fetched.kind === "external") {

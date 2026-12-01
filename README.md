@@ -53,6 +53,7 @@ node server.mjs
 | Microsoft Graph | 学校允许委托授权 | 收件箱中旗标或高重要性的邮件 |
 | macOS 邮件与日历 | 已在 Apple 邮件或支持 AppleScript 的旧版 Outlook 中收信 | 本机邮件和重点标记，EventKit 提供日历日程 |
 | 私人服务器 Chrome | 准备常开的 Ubuntu 主机，在服务器的私人窗口登录学校 | Canvas 作业及可见模块课件、已筛选的 Outlook 重点邮件，以及邮件轻读的扫描与正文读取 |
+| Python 学校账号直连 | 在「连接与设置」或课件阅读弹窗填写统一认证账号（AES-256-GCM 本地加密保存） | 会话过期时由服务端 Python 自动完成 SAML / ADFS 重登并直连拉取解析 PDF、Word、PPT 课件 |
 
 本机浏览器桥接另需 Python 3 和 Chrome。运行以下命令，重启工作台后在「连接与设置」选择浏览器登录。macOS 系统邮件连接独立使用系统工具，首次读取需要授予自动化或日历权限。
 

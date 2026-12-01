@@ -3,6 +3,7 @@ import Icon from "./Icon.js";
 import { CourseTag } from "./ui.js";
 import { materialType } from "./MaterialCard.js";
 import { close, state, toggleSaved } from "../store.js";
+import { saveSchoolLoginCredentials, schoolLoginState } from "../schoolLogin.js";
 import { api } from "../utils.js";
 
 function formatSize(bytes) {
@@ -28,9 +29,24 @@ export default {
     const searchTerm = ref("");
     const aiLoading = ref(false);
     const aiError = ref("");
+    const schoolUsername = ref("");
+    const schoolPassword = ref("");
     const isNarrow = window.matchMedia?.("(max-width: 720px)")?.matches || false;
     let inspectAbort = null;
     let aiAbort = null;
+
+    const needsSchoolAuth = computed(() =>
+      ["CANVAS_BROWSER_LOGIN_REQUIRED", "SCHOOL_LOGIN_UNCONFIGURED", "INVALID_SCHOOL_CREDENTIALS", "MATERIAL_SOURCE_UNAVAILABLE"].includes(errorCode.value)
+    );
+
+    async function submitSchoolLogin() {
+      if (schoolLoginState.saving) return;
+      const res = await saveSchoolLoginCredentials(schoolUsername.value.trim(), schoolPassword.value);
+      if (res.ok) {
+        schoolPassword.value = "";
+        await load(true);
+      }
+    }
 
     const hasParsedContent = computed(() => {
       const d = doc.value;
@@ -151,9 +167,10 @@ export default {
 
     return {
       m, state, saved, kind, loading, error, errorCode, doc, tab, searchTerm,
-      aiLoading, aiError, hasParsedContent, pdfUrl, downloadUrl, externalHref, sizeLabel,
+      aiLoading, aiError, schoolUsername, schoolPassword, schoolLoginState, needsSchoolAuth,
+      hasParsedContent, pdfUrl, downloadUrl, externalHref, sizeLabel,
       filteredSlides, filteredPages, filteredBlocks,
-      load, summarize, toggleSaved, close
+      load, summarize, submitSchoolLogin, toggleSaved, close
     };
   },
   template: /* html */ `
@@ -216,8 +233,20 @@ export default {
           <div v-else-if="error" class="mat-state mat-error">
             <Icon name="alert" :size="26" />
             <strong>{{ $t(error) }}</strong>
+            <form v-if="needsSchoolAuth" class="mat-login-box" @submit.prevent="submitSchoolLogin">
+              <h4><Icon name="lock" :size="15" />{{ $t('学校账号自动登录（Python 直连）') }}</h4>
+              <p>{{ $t('填写一次学号 / NetID 与密码（服务端加密保存），Python 将自动完成学校认证并直接打开课件，后续过期也会自动重登。') }}</p>
+              <div class="mat-login-fields">
+                <input v-model="schoolUsername" name="schoolUsername" autocomplete="off" autocapitalize="none" spellcheck="false" :placeholder="$t('学校账号（NetID / 学号）')" required />
+                <input v-model="schoolPassword" name="schoolPassword" type="password" autocomplete="new-password" :placeholder="$t('学校登录密码')" required />
+              </div>
+              <p v-if="schoolLoginState.error" class="mat-login-err" role="alert">{{ schoolLoginState.error }}</p>
+              <button type="submit" class="btn primary" :disabled="schoolLoginState.saving">
+                <Icon name="sparkles" :size="15" />{{ $t(schoolLoginState.saving ? 'Python 正在登录验证…' : '保存并用 Python 自动登录读取') }}
+              </button>
+            </form>
             <div class="mat-state-actions">
-              <button type="button" class="btn primary" @click="load(true)"><Icon name="refresh" :size="15" />{{ $t('重试读取') }}</button>
+              <button type="button" class="btn" :class="needsSchoolAuth ? 'ghost' : 'primary'" @click="load(true)"><Icon name="refresh" :size="15" />{{ $t('重试读取') }}</button>
               <a v-if="errorCode==='CANVAS_BROWSER_LOGIN_REQUIRED' && state.app.browserEnabled" class="btn ghost" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer">
                 <Icon name="external" :size="14" />{{ $t('打开服务器 Chrome 验证') }}
               </a>

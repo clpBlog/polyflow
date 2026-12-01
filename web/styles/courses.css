@@ -282,6 +282,22 @@ button.cw-check::after { content: ""; position: absolute; inset: -7px; }
 .mat-ai-tips { border-color: color-mix(in srgb, var(--red) 28%, var(--line)); background: linear-gradient(145deg, var(--red-soft), var(--surface) 65%); }
 .mat-empty-filter { text-align: center; color: var(--ink-3); font-size: 13px; padding: 24px 0; }
 
+.mat-login-box {
+  width: 100%; max-width: 440px; margin-top: 8px; padding: 16px 18px;
+  border-radius: 13px; border: 1px solid var(--line-strong); background: var(--surface);
+  display: grid; gap: 11px; text-align: left; box-shadow: 0 4px 14px rgba(15, 18, 28, .05);
+}
+.mat-login-box h4 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+.mat-login-box p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ink-3); }
+.mat-login-fields { display: grid; gap: 9px; }
+.mat-login-fields input {
+  width: 100%; height: 38px; padding: 0 11px; border-radius: 8px;
+  border: 1px solid var(--line-strong); background: var(--surface-2);
+  color: var(--ink); font: 13.5px/1 var(--sans); box-sizing: border-box;
+}
+.mat-login-fields input:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+.mat-login-err { color: var(--warn); font-size: 12.5px; margin: 0; }
+
 @media (max-width: 720px) {
   .mat-scrim { padding: 0; }
   .sheet.mat-reader-sheet { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }

@@ -29,7 +29,7 @@ STATIC_FILES = frozenset("""
 .dockerignore .env.example Dockerfile compose.yaml LICENSE README.md SECURITY.md package.json
 server.mjs index.html app.js styles.css sw.js manifest.webmanifest
 assets/app-icon.svg
-bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/material_reader.py
+bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/material_reader.py bridge/canvas_saml_login.py
 web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png
 web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css
 server/owner-login.html

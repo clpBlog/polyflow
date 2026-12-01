@@ -1,6 +1,7 @@
 import { computed, ref, watch } from "vue";
 import OwnerAccount from "../components/OwnerAccount.js";
 import PrivateConnections from "../components/PrivateConnections.js";
+import SchoolLoginCard from "../components/SchoolLoginCard.js";
 import Icon from "../components/Icon.js";
 import { PageHead, Toggle, Segmented } from "../components/ui.js";
 import { state, privateServer, open, syncCanvas, testDeepSeek, saveName, unreadCount, needsLogin, loginCanvasBridge, syncOutlook, outlookNeedsLogin, loginOutlookBridge } from "../store.js";
@@ -8,7 +9,7 @@ import { dateTime } from "../utils.js";
 import { makeTranslator } from "../i18n.js";
 
 export default {
-  components: { Icon, PageHead, Toggle, Segmented, PrivateConnections, OwnerAccount },
+  components: { Icon, PageHead, Toggle, Segmented, PrivateConnections, OwnerAccount, SchoolLoginCard },
   setup() {
     const name = ref(state.profile.displayName);
     const t = makeTranslator(state);
@@ -71,6 +72,7 @@ export default {
       </PageHead>
 
       <OwnerAccount v-if="privateServer && state.app.accountEditable" />
+      <SchoolLoginCard v-if="ig.reachable" />
       <PrivateConnections v-if="privateServer" />
       <section class="svc-list" :class="{ 'ai-connection': privateServer }">
         <article v-if="!privateServer" class="svc">
