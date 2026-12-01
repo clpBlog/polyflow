@@ -3,6 +3,7 @@ import Icon from "../components/Icon.js";
 import DeadlineRail from "../components/DeadlineRail.js";
 import MaterialCard from "../components/MaterialCard.js";
 import PersonalTasks from "../components/PersonalTasks.js";
+import TossedMetricCard from "../components/TossedMetricCard.js";
 import { personalTasks } from "../personalTasks.js";
 import { scheduleByDay } from "../schedule.js";
 import { courseOptions, courseModulesLink, matchesCourse, shortCourseCode } from "../courseFilters.js";
@@ -17,7 +18,7 @@ function assignmentKind(a) {
 }
 
 export default {
-  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks },
+  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard },
   setup() {
     const focus = computed(() => upcoming.value[0] || pending.value.at(-1));
     const next = computed(() => upcoming.value.filter(a => a.id !== focus.value?.id).slice(0, 4));
@@ -78,10 +79,10 @@ export default {
         </div>
       </header>
       <section class="dash-metrics" :aria-label="$t('学习概览')">
-        <button class="dash-metric metric-work" @click="go('assignments')" type="button"><span class="metric-heading"><i><Icon name="task"/></i>{{ $t('待办作业') }}</span><strong>{{ $t(actionable.length) }}<small>{{ $t('项', actionable.length) }}</small></strong><span class="metric-foot">{{ $t('7 天内 {0} 项截止 · 共 {1} 项', weekCount, state.assignments.length) }}</span></button>
-        <button class="dash-metric metric-material" @click="go('materials')" type="button"><span class="metric-heading"><i><Icon name="layers"/></i>{{ $t('课程与课件') }}</span><strong>{{ $t(state.materials.length) }}<small>{{ $t('份', state.materials.length) }}</small></strong><span class="metric-foot">{{ $t('{0} 门课程 · 收藏 {1} 份', state.courses.length, savedCount) }}</span></button>
-        <button class="dash-metric metric-tasks" @click="jumpTasks" type="button"><span class="metric-heading"><i><Icon name="check"/></i>{{ $t('我的待办') }}</span><strong>{{ $t(tasks.length) }}<small>{{ $t('项', tasks.length) }}</small></strong><span class="metric-foot">{{ $t('今日到期 {0} 项', tasksToday) }}</span></button>
-        <button class="dash-metric metric-mail" @click="seeMail" type="button"><span class="metric-heading"><i><Icon name="mail"/></i>{{ $t('重点邮件') }}</span><strong>{{ $t(priorityMails.length) }}<small>{{ $t('封', priorityMails.length) }}</small></strong><span class="metric-foot">{{ $t(privateServer && !state.integration.outlook.configured ? '连接学校 Outlook' : unread + ' 封重点邮件未读') }}</span></button>
+        <TossedMetricCard variant="work" icon="task" :heading="$t('待办作业')" :value="$t(actionable.length)" :unit="$t('项', actionable.length)" :foot="$t('7 天内 {0} 项截止 · 共 {1} 项', weekCount, state.assignments.length)" @select="go('assignments')" />
+        <TossedMetricCard variant="material" icon="layers" :heading="$t('课程与课件')" :value="$t(state.materials.length)" :unit="$t('份', state.materials.length)" :foot="$t('{0} 门课程 · 收藏 {1} 份', state.courses.length, savedCount)" @select="go('materials')" />
+        <TossedMetricCard variant="tasks" icon="check" :heading="$t('我的待办')" :value="$t(tasks.length)" :unit="$t('项', tasks.length)" :foot="$t('今日到期 {0} 项', tasksToday)" @select="jumpTasks" />
+        <TossedMetricCard variant="mail" icon="mail" :heading="$t('重点邮件')" :value="$t(priorityMails.length)" :unit="$t('封', priorityMails.length)" :foot="$t(privateServer && !state.integration.outlook.configured ? '连接学校 Outlook' : unread + ' 封重点邮件未读')" @select="seeMail" />
       </section>
       <div class="dash-columns">
         <div class="dash-stack">
