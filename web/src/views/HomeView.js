@@ -6,9 +6,9 @@ import PersonalTasks from "../components/PersonalTasks.js";
 import TossedMetricCard from "../components/TossedMetricCard.js";
 import MilestoneBoard from "../components/MilestoneBoard.js";
 import { LiveClock } from "../components/LiveWidgets.js";
-import HeroScene, { SEASONS, campusSeason, campusTimeMode, setCampusSeason, cycleCampusTimeMode } from "../components/HeroScene.js";
+import CampusHero from "../components/CampusHero.js";
+import { campusSeason, campusTimeMode, campusWeatherNow } from "../campus/campusState.js";
 import { startFocusForEntry } from "../focusTimer.js";
-import { reducedMotion } from "../motion.js";
 import { personalTasks } from "../personalTasks.js";
 import { scheduleByDay } from "../schedule.js";
 import { courseOptions, courseModulesLink, matchesCourse, shortCourseCode } from "../courseFilters.js";
@@ -25,7 +25,7 @@ function assignmentKind(a) {
 const ratio = (part, whole) => whole ? Math.min(1, Math.max(0, part / whole)) : 0;
 
 export default {
-  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard, MilestoneBoard, LiveClock, HeroScene },
+  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard, MilestoneBoard, LiveClock, CampusHero },
   setup() {
     const focus = computed(() => upcoming.value[0] || pending.value.at(-1));
     const next = computed(() => upcoming.value.filter(a => a.id !== focus.value?.id).slice(0, 4));
@@ -96,7 +96,7 @@ export default {
       return index === -1 ? today.value.length : index;
     });
 
-    // The banner follows Hong Kong day/night automatically, or lets the user preview Day / Night across all 4 seasons.
+    // The banner follows Hong Kong day/night automatically, or lets the user preview day or night in any season.
     const clockNight = computed(() => {
       void nowTime.value;
       const hour = hkParts().h;
@@ -105,29 +105,11 @@ export default {
     const night = computed(() =>
       campusTimeMode.value === "night" ? true : campusTimeMode.value === "day" ? false : clockNight.value
     );
-    const timeModeLabel = computed(() =>
-      campusTimeMode.value === "day" ? "☀️ 白昼" : campusTimeMode.value === "night" ? "🌙 夜色" : (night.value ? "◐ 自动·夜" : "◐ 自动·昼")
-    );
-
-    // The campus layers drift against the pointer at different depths.
-    const heroRef = ref(null);
-    function heroMove(event) {
-      const hero = heroRef.value;
-      if (!hero || event.pointerType === "touch" || reducedMotion()) return;
-      const rect = hero.getBoundingClientRect();
-      hero.style.setProperty("--px", ((event.clientX - rect.left) / rect.width - 0.5).toFixed(3));
-      hero.style.setProperty("--py", ((event.clientY - rect.top) / rect.height - 0.5).toFixed(3));
-    }
-    function heroLeave() {
-      heroRef.value?.style.setProperty("--px", "0");
-      heroRef.value?.style.setProperty("--py", "0");
-    }
     return {
       state, privateServer, pending, focus, next, weekCount, actionable, undated, tasks, tasksToday, today, unread, recentMail, shortCourseCode,
       priorityMails, materials, courses, go, open, openMail, seeMail, visitAgenda, toggleComplete, refreshWorkspace, startFocusForEntry,
       todayKey: () => dayKey(new Date()), dateText: () => fmt.full.format(new Date()), greeting, dateTime, courseColor, assignmentKind,
-      savedCount, progress, week, nowTime, nowIndex, heroRef, heroMove, heroLeave, night,
-      seasons: SEASONS, campusSeason, campusTimeMode, setCampusSeason, cycleCampusTimeMode, timeModeLabel,
+      savedCount, progress, week, nowTime, nowIndex, night, campusSeason, campusWeatherNow,
       dayIcon: computed(() => night.value ? "moon" : "sun"),
       nearDeadline: computed(() => {
         const remaining = Date.parse(focus.value?.due) - Date.now();
@@ -139,17 +121,8 @@ export default {
   },
   template: /* html */ `
     <div class="page dash-page">
-      <header ref="heroRef" class="dash-hero" :class="['season-' + campusSeason, { 'is-night': night }]" @pointermove="heroMove" @pointerleave="heroLeave">
-        <HeroScene :night="night" :season="campusSeason"/>
-        <div class="hero-campus-controls" role="group" :aria-label="$t('理大校园四季切换')">
-          <span class="hero-campus-badge">📍 {{ $t('香港理工大学') }}</span>
-          <div class="hero-season-pills">
-            <button v-for="s in seasons" :key="s.id" type="button" class="hero-season-btn" :aria-pressed="campusSeason === s.id" :title="$t(s.title)" @click="setCampusSeason(s.id)">
-              <i>{{ s.icon }}</i><span>{{ $t(s.label) }}</span>
-            </button>
-          </div>
-          <button type="button" class="hero-time-btn" :title="$t('切换白昼 / 夜色 / 自动跟随时间')" @click="cycleCampusTimeMode()">{{ $t(timeModeLabel) }}</button>
-        </div>
+      <header class="dash-hero" :class="['season-' + campusSeason, 'weather-' + campusWeatherNow, { 'is-night': night }]">
+        <CampusHero :night="night"/>
         <div class="dash-hero-content">
           <span class="dash-date"><Icon :name="dayIcon" :size="14"/>{{ $t(dateText()) }}<LiveClock/></span>
           <h1>{{ $t('{0}，{1}', greeting(), state.profile.displayName || '同学') }}</h1>

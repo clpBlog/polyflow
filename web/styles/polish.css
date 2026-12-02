@@ -204,8 +204,8 @@ button.cw-check:active { transform: scale(.86); }
   .svc:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
 }
 
-/* ---------- home: hero and harbour skyline (HeroScene.js) ---------- */
-.dash-hero { --px: 0; --py: 0; min-height: 212px; }
+/* ---------- home: hero ---------- */
+.dash-hero { min-height: 268px; }
 .dash-hero h1 { animation: hero-rise .7s var(--ease) .05s backwards; }
 .dash-hero p { animation: hero-rise .7s var(--ease) .14s backwards; }
 .dash-hero-actions { animation: hero-rise .7s var(--ease) .22s backwards; }
@@ -221,235 +221,144 @@ button.cw-check:active { transform: scale(.86); }
 .hero-action-main .icon { transition: transform .3s var(--ease-spring); }
 .hero-action-main:hover .icon { transform: translateX(3px); }
 
-.polyu-scene-wrap {
-  position: absolute; z-index: -1; inset: 0; pointer-events: none; overflow: hidden;
+/* ---------- home: 3D PolyU campus (CampusHero.js, three.js + OpenStreetMap) ---------- */
+.campus-host { display: contents; }
+.campus-stage { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+.campus-canvas {
+  position: absolute; z-index: -1; inset: 0; display: block; width: 100%; height: 100%;
+  opacity: 0; transition: opacity 1s ease; touch-action: pan-y; cursor: grab; pointer-events: auto;
 }
-.polyu-season-canvas {
-  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+.campus-stage.ready .campus-canvas { opacity: 1; }
+.campus-canvas:active { cursor: grabbing; }
+.campus-controls, .campus-card, .campus-list {
+  background: rgba(12, 20, 38, .36); border: 1px solid rgba(255, 255, 255, .22);
+  -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, .5);
 }
-.hero-scene.polyu-campus-svg {
-  position: absolute; top: 0; right: 0; display: block; width: min(100%, 920px); height: 100%; pointer-events: none;
-  /* Default architectural tokens (Day) */
-  --hs-peak-far: rgba(45, 76, 118, .34);
-  --hs-peak-near: rgba(34, 60, 96, .48);
-  --pu-brick-hi: #e26b54;
-  --pu-brick-mid: #bd402e;
-  --pu-brick-sh: #8f291d;
-  --pu-brick-deep: #621811;
-  --pu-jcit-hi: #ffffff;
-  --pu-jcit-mid: #ebf2fa;
-  --pu-jcit-sh: #c5d5e8;
-  --pu-jcit-deep: #9cb3ce;
-  --pu-glass-hi: rgba(125, 211, 252, .72);
-  --pu-glass-lo: rgba(30, 64, 115, .82);
-  --pu-plaza-top: #c76b58;
-  --pu-plaza-bot: #7d362d;
-  --pu-water-hi: #7dd3fc;
-  --pu-water-lo: #0284c7;
-  --pu-lawn-fill: #3ca365;
-  --pu-tree-main: #34a862;
-  --pu-tree-hi: #5fd186;
-  --pu-tree-back: #227c47;
-  --hs-window: #ffe6a3;
-  animation: scene-in .9s var(--ease) backwards;
+.campus-controls {
+  position: absolute; top: 14px; right: 16px; z-index: 3; pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 5px 4px 10px; border-radius: 999px;
 }
-.hero-scene.polyu-campus-svg.season-spring {
-  --hs-peak-far: rgba(74, 98, 146, .34);
-  --hs-peak-near: rgba(52, 74, 118, .48);
-  --pu-lawn-fill: #45b96e;
-  --pu-tree-main: #43b56c;
-  --pu-tree-hi: #72dc93;
-  --pu-tree-back: #2b8a4e;
+.campus-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding-right: 7px; margin-right: 1px;
+  border-right: 1px solid rgba(255, 255, 255, .18); font-size: 11px; font-weight: 620; color: rgba(255, 255, 255, .92); white-space: nowrap;
 }
-.hero-scene.polyu-campus-svg.season-summer {
-  --hs-peak-far: rgba(24, 90, 142, .36);
-  --hs-peak-near: rgba(18, 68, 112, .5);
-  --pu-lawn-fill: #2ba862;
-  --pu-tree-main: #229a58;
-  --pu-tree-hi: #4ecc80;
-  --pu-tree-back: #16703f;
-  --pu-water-hi: #67e8f9;
-  --pu-water-lo: #0ea5e9;
+.campus-seasons { display: inline-flex; align-items: center; gap: 2px; }
+.campus-season {
+  display: inline-flex; align-items: center; gap: 3px; height: 25px; padding: 0 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 640; color: rgba(255, 255, 255, .86);
+  transition: background .2s ease, color .2s ease, transform .16s var(--ease);
 }
-.hero-scene.polyu-campus-svg.season-autumn {
-  --hs-peak-far: rgba(138, 62, 56, .36);
-  --hs-peak-near: rgba(102, 42, 42, .52);
-  --pu-lawn-fill: #9c8a44;
-  --pu-tree-main: #ec9f38;
-  --pu-tree-hi: #ffd066;
-  --pu-tree-back: #bf6924;
-  --pu-plaza-top: #cc6d52;
-  --pu-plaza-bot: #783126;
+.campus-season i { font-style: normal; font-size: 12px; line-height: 1; }
+.campus-season:hover { background: rgba(255, 255, 255, .15); color: #fff; }
+.campus-season:active, .campus-time:active, .campus-icon-btn:active, .campus-nav:active { transform: scale(.94); }
+.campus-season[aria-pressed="true"] { background: rgba(255, 255, 255, .95); color: #142238; box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
+.campus-time, .campus-icon-btn {
+  height: 25px; border-radius: 999px; font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, .9);
+  background: rgba(255, 255, 255, .11); border: 1px solid rgba(255, 255, 255, .18); white-space: nowrap;
+  transition: background .18s ease, transform .16s ease;
 }
-.hero-scene.polyu-campus-svg.season-winter {
-  --hs-peak-far: rgba(66, 98, 138, .38);
-  --hs-peak-near: rgba(46, 74, 110, .52);
-  --pu-lawn-fill: #648c8e;
-  --pu-tree-main: #3c7d78;
-  --pu-tree-hi: #5ca19a;
-  --pu-tree-back: #285956;
-  --pu-plaza-top: #9e6b68;
-  --pu-plaza-bot: #57363c;
+.campus-time { padding: 0 8px; }
+.campus-weather { display: inline-flex; align-items: center; gap: 4px; }
+.campus-weather i { font-style: normal; font-size: 12px; line-height: 1; }
+.campus-icon-btn { display: inline-grid; place-items: center; width: 27px; }
+.campus-time:hover, .campus-icon-btn:hover { background: rgba(255, 255, 255, .24); color: #fff; }
+.campus-card {
+  position: absolute; right: 16px; bottom: 14px; z-index: 3; pointer-events: auto;
+  display: flex; align-items: center; gap: 2px; width: min(330px, 36%); padding: 5px; border-radius: 14px;
+  animation: hero-rise .6s var(--ease) .3s backwards;
 }
-.hero-scene.polyu-campus-svg.is-night {
-  --hs-peak-far: rgba(28, 44, 82, .52);
-  --hs-peak-near: rgba(18, 30, 60, .68);
-  --pu-brick-hi: #c45444;
-  --pu-brick-mid: #963226;
-  --pu-brick-sh: #6b1e18;
-  --pu-brick-deep: #461110;
-  --pu-jcit-hi: #e2ecfa;
-  --pu-jcit-mid: #b8cae4;
-  --pu-jcit-sh: #7f98bd;
-  --pu-jcit-deep: #556d94;
-  --pu-glass-hi: rgba(255, 224, 150, .86);
-  --pu-glass-lo: rgba(96, 165, 250, .72);
-  --pu-plaza-top: #6e3a3b;
-  --pu-plaza-bot: #361c26;
-  --hs-window: #ffdca2;
+.campus-nav {
+  flex: none; display: grid; place-items: center; width: 30px; height: 34px; border-radius: 10px;
+  color: rgba(255, 255, 255, .85); transition: background .18s ease, color .18s ease, transform .16s ease;
 }
-@keyframes scene-in { from { opacity: 0; } }
-/* Nearer campus layers drift further for crisp 2.5D depth on pointer move. */
-.hs-layer { transition: transform .85s var(--ease); }
-.hs-sky { transform: translate(calc(var(--px) * -3px), calc(var(--py) * -2px)); }
-.hs-peaks { transform: translate(calc(var(--px) * -6px), calc(var(--py) * -3px)); }
-.hs-far { transform: translate(calc(var(--px) * -10px), calc(var(--py) * -4px)); }
-.hs-mid { transform: translate(calc(var(--px) * -15px), calc(var(--py) * -5px)); }
-.hs-near { transform: translate(calc(var(--px) * -21px), calc(var(--py) * -6px)); }
+.campus-nav:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.campus-card-body { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 1px 4px; }
+.campus-card-body small { display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 650; letter-spacing: .03em; color: rgba(255, 255, 255, .6); font-variant-numeric: tabular-nums; }
+.campus-card-body small em { font-style: normal; color: #ffc2b0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campus-card-body strong { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campus-note, .campus-here { font-size: 11px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campus-note { color: rgba(255, 255, 255, .76); }
+.campus-here { display: flex; align-items: center; gap: 4px; color: #ffd3c6; font-weight: 600; }
+.campus-here .icon { flex: none; }
+.campus-credit {
+  position: absolute; top: 47px; right: 20px; z-index: 3; pointer-events: auto;
+  font-size: 9.5px; color: rgba(255, 255, 255, .5); text-decoration: none; text-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+.campus-credit:hover { color: #fff; text-decoration: underline; }
+.campus-pins { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.campus-pin { position: absolute; left: 0; top: 0; transition: opacity .35s ease; will-change: transform; }
+.campus-pin.off { opacity: 0; }
+.campus-pin::after { content: ""; position: absolute; left: -.5px; top: -7px; width: 1px; height: 7px; background: rgba(255, 255, 255, .85); }
+.campus-pin b {
+  position: absolute; left: 0; bottom: 7px; transform: translateX(-50%); padding: 2px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 680; white-space: nowrap; color: #182033; background: rgba(255, 255, 255, .9);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .4);
+}
+.campus-pin.ref b { padding: 1px 5px; font-size: 9.5px; color: #fff; background: rgba(16, 22, 36, .72); }
+.campus-pin.next b { color: #fff; background: #e2483a; pointer-events: auto; cursor: pointer; }
+.campus-pin.next b:hover { background: #c9372b; }
+.campus-pin.focus b { padding: 3px 9px; font-size: 11.5px; color: #fff; background: rgba(16, 22, 36, .82); }
+.campus-pin.next::after { background: #ff8a7a; }
+.campus-tip {
+  position: absolute; left: 0; top: 0; z-index: 4; margin: 16px 0 0 14px; padding: 4px 8px; border-radius: 7px;
+  font-size: 11px; font-weight: 620; white-space: nowrap; color: #fff; background: rgba(12, 18, 32, .84); pointer-events: none;
+}
+.campus-season-note {
+  position: absolute; top: 48px; right: 16px; z-index: 4; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px 5px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: #fff; pointer-events: none;
+  background: rgba(12, 20, 38, .55); border: 1px solid rgba(255, 255, 255, .22);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  animation: season-note 2.6s var(--ease) forwards;
+}
+.campus-season-note i { font-style: normal; font-size: 13px; }
+@keyframes season-note { 0% { opacity: 0; transform: translateY(-6px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.campus-stage.expanded .campus-season-note { top: 56px; right: 22px; }
+.campus-loading {
+  position: absolute; right: 26px; bottom: 24px; display: flex; align-items: center; gap: 8px;
+  font-size: 11px; color: rgba(255, 255, 255, .75);
+}
+.campus-loading i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); border-top-color: #fff; animation: campus-spin .9s linear infinite; }
+@keyframes campus-spin { to { transform: rotate(360deg); } }
 
-.pu-stop-brick-hi { stop-color: var(--pu-brick-hi); }
-.pu-stop-brick-mid { stop-color: var(--pu-brick-mid); }
-.pu-stop-brick-sh { stop-color: var(--pu-brick-sh); }
-.pu-stop-brick-deep { stop-color: var(--pu-brick-deep); }
-.pu-stop-jcit-hi { stop-color: var(--pu-jcit-hi); }
-.pu-stop-jcit-mid { stop-color: var(--pu-jcit-mid); }
-.pu-stop-jcit-sh { stop-color: var(--pu-jcit-sh); }
-.pu-stop-jcit-deep { stop-color: var(--pu-jcit-deep); }
-.pu-stop-glass-hi { stop-color: var(--pu-glass-hi); }
-.pu-stop-glass-lo { stop-color: var(--pu-glass-lo); }
-.pu-stop-plaza-top { stop-color: var(--pu-plaza-top); }
-.pu-stop-plaza-bot { stop-color: var(--pu-plaza-bot); }
-.pu-stop-water-hi { stop-color: var(--pu-water-hi); }
-.pu-stop-water-lo { stop-color: var(--pu-water-lo); }
-
-.hs-peak-far { fill: var(--hs-peak-far); transition: fill .45s ease; }
-.hs-peak-near { fill: var(--hs-peak-near); transition: fill .45s ease; }
-.pu-ridge-snow { fill: rgba(240, 248, 255, .52); }
-.pu-sun-core { fill: #fff7db; }
-.pu-clouds { fill: rgba(255, 255, 255, .34); transition: opacity .45s ease; }
-.is-night .pu-clouds { fill: rgba(205, 220, 255, .14); }
-.pu-cloud-1 { animation: pu-drift 36s ease-in-out infinite alternate; }
-.pu-cloud-2 { animation: pu-drift 44s ease-in-out -12s infinite alternate-reverse; }
-.pu-cloud-3 { animation: pu-drift 30s ease-in-out -6s infinite alternate; }
-
-/* Block Z & Block M (Li Ka Shing Tower) */
-.pu-z-front { fill: rgba(214, 228, 246, .42); }
-.pu-z-side { fill: rgba(148, 172, 204, .45); }
-.pu-skybridge { fill: rgba(232, 240, 250, .58); }
-.pu-bridge-truss { stroke: rgba(100, 130, 170, .45); stroke-width: 1.2; stroke-dasharray: 4 3; }
-.is-night .pu-z-front { fill: rgba(82, 108, 150, .48); }
-.is-night .pu-skybridge { fill: rgba(132, 158, 198, .44); }
-
-.pu-spire { stroke: #cbd5e1; stroke-width: 1.5; }
-.pu-m-crown { fill: #d8dee9; }
-.pu-m-crown-side { fill: #9aa8bc; }
-.pu-m-front { fill: #7c3834; }
-.pu-m-side { fill: #542120; }
-.pu-m-band { fill: #d97762; opacity: .82; }
-.is-night .pu-m-front { fill: #592628; }
-.is-night .pu-m-side { fill: #381519; }
-.is-night .pu-m-crown { fill: #94a3b8; }
-
-/* PYK Library (Block L) */
-.pu-arch-void { fill: rgba(34, 12, 14, .55); }
-.pu-lib-slab { fill: #f5f2ec; }
-.pu-lib-fascia { fill: #ffffff; }
-.pu-lib-side { fill: #cbd5e1; }
-.pu-lib-win { fill: #3b6998; transition: fill .4s ease; }
-.is-night .pu-lib-slab { fill: #c6d2e3; }
-.is-night .pu-lib-fascia { fill: #dce6f4; }
-.is-night .pu-lib-side { fill: #7d90ad; }
-.is-night .pu-lib-win { fill: #ffe09e; }
-.pu-hedge { fill: var(--pu-tree-main); transition: fill .45s ease; }
-
-/* Iconic PolyU Red-Brick Complex & 3D Cylinders */
-.pu-brick-side-face { fill: var(--pu-brick-deep); }
-.pu-brick-band { fill: rgba(248, 226, 214, .34); }
-.is-night .pu-brick-band { fill: rgba(255, 208, 188, .22); }
-.pu-cyl-top { fill: #eb846e; }
-.is-night .pu-cyl-top { fill: #b85244; }
-.pu-cyl-slot { fill: rgba(38, 10, 10, .58); }
-.is-night .pu-cyl-slot { fill: rgba(255, 216, 150, .75); }
-.pu-emblem-ring { fill: none; stroke: rgba(255, 236, 224, .72); stroke-width: 1.2; }
-.pu-emblem-knot { stroke: rgba(255, 236, 224, .72); stroke-width: 1.1; stroke-linecap: round; }
-.pu-grand-stairs { fill: #d66853; }
-.is-night .pu-grand-stairs { fill: #9c4338; }
-.pu-stair-tread { stroke: rgba(255, 236, 226, .42); stroke-width: 1; }
-
-/* Zaha Hadid Jockey Club Innovation Tower (Block V) */
-.pu-jcit-podium { fill: #cbd5e1; }
-.is-night .pu-jcit-podium { fill: #64748b; }
-.pu-jcit-louvre { stroke: rgba(51, 78, 114, .42); }
-.pu-jcit-glow-strip { stroke: rgba(56, 189, 248, .55); }
-.is-night .pu-jcit-louvre { stroke: rgba(30, 48, 78, .58); }
-.is-night .pu-jcit-glow-strip { stroke: rgba(254, 215, 130, .86); }
-
-/* Plaza, Fountain, Seasonal Trees & Campus Lamps */
-.pu-lawn { fill: var(--pu-lawn-fill); transition: fill .45s ease; }
-.pu-plaza-line { stroke: rgba(255, 235, 225, .14); stroke-width: 1; }
-.pu-plaza-curb { stroke: rgba(255, 240, 230, .35); stroke-width: 1.4; }
-.pu-pool-rim { fill: #e2e8f0; }
-.is-night .pu-pool-rim { fill: #94a3b8; }
-.pu-pool-ripple { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: 1; stroke-dasharray: 8 5; animation: hs-ripple 8s linear infinite; }
-.pu-fountain-jets path { fill: none; stroke: rgba(240, 252, 255, .78); stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 5 3; animation: pu-jet 1.8s linear infinite; }
-
-.pu-tree-shadow { fill: rgba(15, 23, 42, .22); }
-.pu-trunk { stroke: #5c3a2e; }
-.pu-canopy-back { fill: var(--pu-tree-back); transition: fill .45s ease; }
-.pu-canopy-main { fill: var(--pu-tree-main); transition: fill .45s ease; }
-.pu-canopy-hi { fill: var(--pu-tree-hi); transition: fill .45s ease; }
-/* Spring special: Pink Bauhinia/Sakura & Coral-Red HK Kapok */
-.season-spring .tree-blossom .pu-canopy-back { fill: #d6688e; }
-.season-spring .tree-blossom .pu-canopy-main { fill: #f48fb1; }
-.season-spring .tree-blossom .pu-canopy-hi { fill: #ffc1d8; }
-.season-spring .tree-kapok .pu-canopy-back { fill: #b84230; }
-.season-spring .tree-kapok .pu-canopy-main { fill: #eb6244; }
-.season-spring .tree-kapok .pu-canopy-hi { fill: #ff9472; }
-.pu-blossom-dots { fill: #fff5f8; }
-/* Autumn special: Crimson Maple on kapok slots + Golden Ginkgo */
-.season-autumn .tree-kapok .pu-canopy-back { fill: #9e3022; }
-.season-autumn .tree-kapok .pu-canopy-main { fill: #d95232; }
-.season-autumn .tree-kapok .pu-canopy-hi { fill: #f78254; }
-.season-autumn .tree-blossom .pu-canopy-back { fill: #b8781e; }
-.season-autumn .tree-blossom .pu-canopy-main { fill: #f2b438; }
-.season-autumn .tree-blossom .pu-canopy-hi { fill: #ffe07d; }
-
-.pu-snow-cap { fill: #f2f8ff; }
-.pu-snow-cap-stroke { stroke: #f2f8ff; }
-.pu-students { fill: rgba(255, 248, 240, .78); }
-.is-night .pu-students { fill: rgba(226, 236, 252, .65); }
-
-.pu-lamp-post { stroke: #475569; stroke-width: 1.5; }
-.pu-lamp-bulb { fill: #fffbeb; opacity: .55; transition: opacity .4s ease; }
-.pu-lamp-halo { fill: rgba(253, 224, 130, 0); transition: fill .4s ease; }
-.is-night .pu-lamp-bulb { fill: #fde68a; opacity: 1; }
-.is-night .pu-lamp-halo { fill: rgba(253, 224, 130, .26); }
-
-.hs-win { fill: var(--hs-window); }
-.hs-win.flick { animation: hs-flick 9s ease-in-out var(--d, 0s) infinite; }
-.hs-beacon { fill: #fb7185; animation: hs-beacon 2.4s steps(1) infinite; }
-.hs-stars { fill: #fff; opacity: 0; transition: opacity .6s ease; }
-.hs-stars .twinkle { animation: hs-twinkle 3.8s ease-in-out var(--d, 0s) infinite; }
-.hs-moon-disc { fill: #fff6e0; }
-.hs-sun, .hs-moon { transition: opacity .6s ease; }
-.hs-moon, .is-night .hs-sun { opacity: 0; }
-.is-night .hs-moon, .is-night .hs-stars { opacity: 1; }
-@keyframes hs-flick { 0%, 42%, 58%, 100% { opacity: 1; } 46% { opacity: .15; } 50% { opacity: .9; } 54% { opacity: .25; } }
-@keyframes hs-beacon { 50% { opacity: .18; } }
-@keyframes hs-twinkle { 50% { opacity: .25; } }
-@keyframes hs-ripple { to { stroke-dashoffset: -26; } }
-@keyframes pu-jet { to { stroke-dashoffset: -16; } }
-@keyframes pu-drift { from { transform: translateX(-10px); } to { transform: translateX(12px); } }
+/* Full-screen explorer: the same canvas is teleported into <body>. */
+html.campus-open { overflow: hidden; }
+.campus-stage.expanded {
+  position: fixed; inset: 0; z-index: 85; pointer-events: auto;
+  background:
+    radial-gradient(46% 60% at 62% 34%, rgba(255, 245, 222, .3), transparent 70%),
+    linear-gradient(160deg, #1b3252 0%, #2a4c78 42%, #6f9bc4 82%, #a9cbe6 100%);
+  animation: campus-open .45s var(--ease) backwards;
+}
+.campus-stage.expanded.season-autumn { background: radial-gradient(46% 60% at 62% 34%, rgba(255, 228, 190, .34), transparent 70%), linear-gradient(160deg, #4a1f24 0%, #7a3530 42%, #c0714a 82%, #e8b07a 100%); }
+.campus-stage.expanded.season-spring { background: radial-gradient(46% 60% at 62% 34%, rgba(255, 232, 218, .34), transparent 70%), linear-gradient(160deg, #24375e 0%, #375688 42%, #7b98c0 82%, #e5b2be 100%); }
+.campus-stage.expanded.season-summer { background: radial-gradient(46% 60% at 62% 34%, rgba(255, 250, 220, .36), transparent 70%), linear-gradient(160deg, #103a66 0%, #1d5d96 42%, #4f9bd2 82%, #9fd3f0 100%); }
+.campus-stage.expanded.season-winter { background: radial-gradient(46% 60% at 62% 34%, rgba(240, 246, 255, .32), transparent 70%), linear-gradient(160deg, #1c2c45 0%, #34506f 42%, #7894b2 82%, #c3d4e6 100%); }
+.campus-stage.expanded.night { background: radial-gradient(40% 50% at 64% 30%, rgba(170, 196, 255, .16), transparent 70%), linear-gradient(160deg, #0a1226 0%, #16264a 48%, #2a4572 100%); }
+.campus-stage.expanded.weather-snow { background: radial-gradient(46% 60% at 62% 34%, rgba(255, 255, 255, .4), transparent 70%), linear-gradient(160deg, #2c3c55 0%, #50688a 42%, #9fb3c9 82%, #e3eaf2 100%); }
+.campus-stage.expanded.weather-rain { background: radial-gradient(46% 60% at 62% 34%, rgba(220, 230, 240, .2), transparent 70%), linear-gradient(160deg, #1e2833 0%, #364453 42%, #627486 82%, #9aabba 100%); }
+.campus-stage.expanded.weather-snow.night { background: linear-gradient(160deg, #0f1626 0%, #222f4a 48%, #3d4f70 100%); }
+.campus-stage.expanded.weather-rain.night { background: linear-gradient(160deg, #080c12 0%, #141c27 48%, #26313e 100%); }
+.campus-stage.expanded .campus-canvas { z-index: 0; touch-action: none; }
+.campus-stage.expanded .campus-controls { top: 18px; right: 18px; }
+.campus-stage.expanded .campus-credit { top: 52px; right: 24px; }
+.campus-stage.expanded .campus-card { right: auto; left: 50%; bottom: 22px; width: min(520px, calc(100% - 36px)); transform: translateX(-50%); animation: none; }
+.campus-stage.expanded .campus-card-body strong { font-size: 15px; }
+.campus-list {
+  position: absolute; left: 18px; top: 18px; z-index: 3; pointer-events: auto; display: flex; flex-direction: column; gap: 2px;
+  width: 232px; max-height: calc(100% - 36px); overflow: auto; padding: 10px; border-radius: 16px;
+}
+.campus-list p { padding: 2px 8px 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: rgba(255, 255, 255, .62); }
+.campus-list button {
+  display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 6px 8px; border-radius: 10px; text-align: left;
+  font-size: 12.5px; font-weight: 560; color: rgba(255, 255, 255, .86); transition: background .18s ease, color .18s ease;
+}
+.campus-list button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.campus-list button b { flex: none; min-width: 38px; padding: 2px 5px; border-radius: 6px; font-size: 10px; text-align: center; background: rgba(255, 255, 255, .13); }
+.campus-list button[aria-current="true"] { background: rgba(255, 255, 255, .94); color: #142238; }
+.campus-list button[aria-current="true"] b { color: #fff; background: #e2483a; }
+@keyframes campus-open { from { opacity: 0; transform: scale(.985); } }
+@media (max-width: 900px) { .campus-list { display: none; } }
 
 /* ---------- home: metric cards ---------- */
 .dash-metric > strong { margin-bottom: 9px; }
@@ -596,11 +505,21 @@ button.cw-check:active { transform: scale(.86); }
 /* ---------- responsive ---------- */
 @media (max-width: 760px) {
   .rd-corner-pill { display: none; }
+  /* Phones and narrow tablets: the campus gets its own strip under the greeting. */
+  .campus-stage:not(.expanded) { position: relative; inset: auto; order: 3; height: 236px; margin-top: -10px; }
+  .campus-stage:not(.expanded) .campus-controls { top: 4px; left: 12px; right: auto; max-width: calc(100% - 24px); }
+  .campus-stage:not(.expanded) .campus-badge { display: none; }
+  .campus-stage:not(.expanded) .campus-card { left: 10px; right: 10px; bottom: 10px; width: auto; }
+  .campus-stage:not(.expanded) .campus-credit { top: 40px; right: 14px; }
+  .campus-stage.expanded .campus-card { bottom: 14px; }
+  .campus-stage.expanded .campus-badge { display: none; }
 }
 @media (max-width: 420px) {
   /* Phones: the bar ran out of room and the logo slid under the search icon. Sync stays in the
      hero and the menu drawer; the theme stays under Settings > Appearance. */
   .top .top-sync, .top .theme-btn { display: none; }
+  .campus-season { padding: 0 6px; }
+  .campus-season span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   /* app.css shortens every animation; also drop delays and stop loops so nothing flickers. */

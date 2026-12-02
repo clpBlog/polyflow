@@ -30,11 +30,11 @@ STATIC_FILES = frozenset("""
 server.mjs index.html app.js styles.css sw.js manifest.webmanifest
 assets/app-icon.svg
 bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/material_reader.py bridge/canvas_saml_login.py
-web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png
+web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png web/assets/polyu-campus.json
 web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css web/styles/polish.css
 server/owner-login.html
 web/index.html web/manifest.webmanifest web/styles/app.css web/sw.js web/src/main.js
-web/vendor/VUE-LICENSE web/vendor/vue.esm-browser.prod.js
+web/vendor/VUE-LICENSE web/vendor/vue.esm-browser.prod.js web/vendor/THREE-LICENSE web/vendor/three.module.min.js
 deploy/private-browser/browser-session.mjs deploy/private-browser/package.json deploy/private-browser/package-lock.json
 deploy/private-browser/openbox.xml deploy/private-browser/polyflow-browser.service deploy/private-browser/desktop.nginx.conf
 deploy/private-browser/start-session.sh deploy/private-browser/http-display.js deploy/private-browser/build-viewer.py
@@ -152,7 +152,8 @@ def smoke_test(app, node):
             raise RuntimeError("Unpacked server did not return its sign-in form")
         for path in ("/src/main.js", "/vendor/vue.esm-browser.prod.js", "/assets/icon-192.png",
                      "/src/views/MailReaderView.js", "/src/views/GradesView.js", "/src/components/MaterialReaderModal.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/src/gradebook.js", "/styles/grades.css", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css",
-                     "/styles/polish.css", "/src/motion.js", "/src/components/LiveWidgets.js", "/src/components/HeroScene.js"):
+                     "/styles/polish.css", "/src/motion.js", "/src/components/LiveWidgets.js", "/src/components/CampusHero.js",
+                     "/src/campus/campusScene.js", "/src/campus/campusLandmarks.js", "/vendor/three.module.min.js", "/assets/polyu-campus.json"):
             if get(path, True)[0] != 200:
                 raise RuntimeError(f"Unpacked workspace is missing {path}")
     finally:

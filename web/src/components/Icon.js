@@ -33,6 +33,8 @@ const PATHS = {
   "download": "<path d=\"M12 3v12M7 10l5 5 5-5M5 21h14\" />",
   "bookmark": "<path d=\"M6 3h12v18l-6-4-6 4V3Z\" />",
   "close": "<path d=\"m6 6 12 12M18 6 6 18\" />",
+  "expand": "<path d=\"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7\" />",
+  "pin": "<path d=\"M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z\" /><circle cx=\"12\" cy=\"9.5\" r=\"2.5\" />",
   "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\" />",
   "plus": "<path d=\"M12 5v14M5 12h14\" />",
   "external": "<path d=\"M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5\" />",
