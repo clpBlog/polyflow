@@ -6,6 +6,7 @@ import { addPersonalTask, removePersonalTask, taskBusy, updatePersonalTask } fro
 import { addPersonalSchedule, removePersonalSchedule, scheduleBusy, updatePersonalSchedule } from "../personalSchedule.js";
 import { changeScheduleCheck, changeTaskCheck, isDay, scheduleByDay } from "../schedule.js";
 import { addDays, dayKey, fmt, fromDayKey, hkParts } from "../utils.js";
+import { downloadWorkspaceIcs } from "../icsExport.js";
 
 const priorities = [
   { value: "low", label: "普通" },
@@ -245,12 +246,19 @@ export default {
       monthTitle, dayTitle, entries, cells, weekdays, choose, shift, add,
       beginEdit, cancelEdit, saveEdit, convertToTask,
       open, toggleComplete, changeTaskCheck, changeScheduleCheck, removePersonalSchedule, removePersonalTask,
-      taskBusy, scheduleBusy, toToday: () => choose(dayKey(new Date()))
+      taskBusy, scheduleBusy, downloadWorkspaceIcs, toToday: () => choose(dayKey(new Date()))
     };
   },
   template: /* html */ `
     <div class="page planner-page">
-      <PageHead :title="$t('日程日历')" :lede="$t('按日期查看课程安排、作业截止、个人日程和待办。')"><span class="planner-zone"><Icon name="globe" :size="15"/>{{ $t('香港时间 GMT+8') }}</span></PageHead>
+      <PageHead :title="$t('日程日历')" :lede="$t('按日期查看课程安排、作业截止、个人日程和待办。')">
+        <div class="planner-head-actions">
+          <button type="button" class="btn ghost planner-ics-btn" @click="downloadWorkspaceIcs">
+            <Icon name="download" :size="14" />{{ $t('导出 .ics 手机日历闹钟') }}
+          </button>
+          <span class="planner-zone"><Icon name="globe" :size="15"/>{{ $t('香港时间 GMT+8') }}</span>
+        </div>
+      </PageHead>
       <div class="planner-layout">
         <section class="dash-panel planner-month">
           <header class="planner-month-head"><h2>{{ $t(monthTitle) }}</h2><div><button type="button" class="btn planner-today" @click="toToday">{{ $t('今天') }}</button><button type="button" class="work-icon" :aria-label="$t('上个月')" @click="shift(-1)"><Icon name="left" :size="17"/></button><button type="button" class="work-icon" :aria-label="$t('下个月')" @click="shift(1)"><Icon name="chevron" :size="17"/></button></div></header>

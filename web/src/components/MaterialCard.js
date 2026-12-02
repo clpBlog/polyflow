@@ -53,11 +53,18 @@ export default {
   template: /* html */ `
     <article class="cw-material" :class="['cw-file-' + kind[2], { 'cw-material-compact': compact }]">
       <button class="cw-material-open" type="button" :aria-label="$t('预览资料：' + m.title)" @click="preview()">
-        <span class="cw-format"><span class="cw-file-icon"><Icon :name="kind[1]" :size="20" /></span><small>{{ $t(kind[0]) }}</small></span>
+        <span class="cw-format">
+          <span class="cw-file-icon"><Icon :name="kind[1]" :size="20" /></span>
+          <span class="cw-kind-swap">
+            <small class="cw-kind-default">{{ $t(kind[0]) }}</small>
+            <small class="cw-kind-hover" aria-hidden="true">{{ $t('秒开精读 ↗') }}</small>
+          </span>
+        </span>
         <span class="cw-file-body"><strong>{{ $t(m.title) }}</strong>
           <span v-if="detail && !compact" class="cw-file-detail">{{ $t(detail) }}</span>
           <span v-if="compact" class="cw-file-detail">{{ $t(kind[0]) }}<template v-if="m.updated && m.updated !== '来自浏览器会话'"> {{ $t('· {0}', m.updated) }}</template></span>
         </span>
+        <span v-if="compact" class="cw-compact-open-pill" aria-hidden="true">{{ $t('精读 ↗') }}</span>
         <span v-if="!compact" class="cw-file-footer"><span class="cw-course-name" :style="{ '--course': courseColor(m.course) }"><i></i>{{ $t(m.course || '课程资料') }}</span><Icon name="book" :size="13" /></span>
       </button>
       <button class="cw-bookmark" type="button" :class="{ active: saved }" :aria-pressed="saved" :aria-label="$t((saved ? '取消收藏：' : '收藏：') + m.title)"

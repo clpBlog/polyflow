@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { createMaterialViewer, materialCacheHash, mockMaterialSummaryEnvelope } from "../server/material-viewer.mjs";
+import { createMaterialViewer, materialCacheHash, mockMaterialQuizEnvelope, mockMaterialSummaryEnvelope } from "../server/material-viewer.mjs";
 
 function makeDocxBuffer() {
   const py = `
@@ -69,7 +69,8 @@ test("material viewer fetches authorized Canvas files once, parses DOCX via Pyth
     privateMode: true,
     canvasBaseUrl: "https://canvas.example.test",
     browserSocket: "/tmp/mock-browser.sock",
-    complete: async messages => mockMaterialSummaryEnvelope(messages),
+    complete: async (messages, opts = {}) =>
+      opts.task === "material-quiz" ? mockMaterialQuizEnvelope(messages) : mockMaterialSummaryEnvelope(messages),
     browserMaterialRequest: async (_sock, input) => {
       browserCalls++;
       if (input.url.endsWith("/101")) {
@@ -114,6 +115,19 @@ test("material viewer fetches authorized Canvas files once, parses DOCX via Pyth
   // Summarize caches AI notes
   const summaryRes = JSON.parse((await callHandler(viewer, "POST", "/api/materials/summarize", { id: "m-docx", language: "zh" }, providers)).raw.toString("utf8"));
   assert.ok(summaryRes.summary.keyPoints.length >= 1);
+
+  // Quiz-Me generates interactive practice questions and caches them
+  const quizRes = JSON.parse((await callHandler(viewer, "POST", "/api/materials/quiz", { id: "m-docx", language: "zh" }, providers)).raw.toString("utf8"));
+  assert.ok(Array.isArray(quizRes.quiz) && quizRes.quiz.length >= 2);
+  assert.equal(typeof quizRes.quiz[0].answerIndex, "number");
+
+  // Cross-device material study note saves with 0600 permissions and returns in inspect
+  const noteRes = JSON.parse((await callHandler(viewer, "PUT", "/api/materials/note", { id: "m-docx", note: "重点背诵 Salomon 独立法人案例" }, providers)).raw.toString("utf8"));
+  assert.equal(noteRes.ok, true);
+  assert.equal((await stat(join(directory, "material-notes.json"))).mode & 0o777, 0o600);
+  const reInspect = JSON.parse((await callHandler(viewer, "GET", "/api/materials/inspect?id=m-docx", null, providers)).raw.toString("utf8"));
+  assert.equal(reInspect.note, "重点背诵 Salomon 独立法人案例");
+  assert.ok(Array.isArray(reInspect.quiz) && reInspect.quiz.length >= 2);
 
   // Unauthorized ID rejected
   await assert.rejects(callHandler(viewer, "GET", "/api/materials/inspect?id=unknown-id", null, providers), { status: 404 });

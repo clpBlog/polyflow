@@ -2,7 +2,7 @@ import { encryptCredential, decryptCredential } from "./server/credential-crypto
 import { ApiError, readJson, sendJson } from "./server/http.mjs";
 import { createServer } from "node:http";
 import { createMailReader, mockMailEnvelope } from "./server/mail-reader.mjs";
-import { createMaterialViewer, mockMaterialSummaryEnvelope } from "./server/material-viewer.mjs";
+import { createMaterialViewer, mockMaterialQuizEnvelope, mockMaterialSummaryEnvelope } from "./server/material-viewer.mjs";
 import { createGradebook } from "./server/gradebook.mjs";
 import { createSchoolLogin } from "./server/school-login.mjs";
 import { createWorkspaceCopilot, mockCopilotEnvelope } from "./server/workspace-copilot.mjs";
@@ -103,7 +103,7 @@ async function handleFeatures(req, res, path, options) {
 const privateRouter = PRIVATE_MODE && createPrivateServer({
   dataRoot: DATA_ROOT, appName: APP_NAME, appVersion: APP_VERSION, institution: APP_INSTITUTION, canvasBaseUrl: CANVAS_BASE_URL,
   origin: process.env.POLYFLOW_PUBLIC_ORIGIN, password: process.env.POLYFLOW_OWNER_PASSWORD, syncKey: process.env.POLYFLOW_SYNC_KEY,
-  getKey: getEncryptionKey, canvasToken: CANVAS_API_TOKEN,
+  getKey: getEncryptionKey, canvasToken: CANVAS_API_TOKEN, schoolLogin,
   ai: { status: deepseekStatus, handle: handleAi, handleFeatures },
   fetchCanvasToken: async (previous, token) => reconcileCanvasSync(await syncCanvasData({ baseUrl: CANVAS_BASE_URL, token }), previous)
 });
@@ -654,6 +654,7 @@ async function callDeepSeek(messages, options = {}) {
   if (DEEPSEEK_MOCK) {
     if (options.task === "workspace-copilot") return mockCopilotEnvelope(messages);
     if (options.task === "material-summary") return mockMaterialSummaryEnvelope(messages);
+    if (options.task === "material-quiz") return mockMaterialQuizEnvelope(messages);
     if (options.task?.startsWith("reader-")) return mockMailEnvelope(messages, options.task);
     if (options.task === "workspace-translations") {
       return JSON.stringify({ items: JSON.parse(messages.at(-1).content).map(({ id, text }) => ({ id, zh: text, en: text })) });

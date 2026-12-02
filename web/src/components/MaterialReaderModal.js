@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import Icon from "./Icon.js";
 import { CourseTag } from "./ui.js";
 import { materialType } from "./MaterialCard.js";
@@ -29,11 +29,19 @@ export default {
     const searchTerm = ref("");
     const aiLoading = ref(false);
     const aiError = ref("");
+    const quizLoading = ref(false);
+    const quizError = ref("");
+    const userAnswers = reactive({});
+    const noteText = ref("");
+    const noteSaving = ref(false);
+    const noteSavedAt = ref(false);
     const schoolUsername = ref("");
     const schoolPassword = ref("");
     const isNarrow = window.matchMedia?.("(max-width: 720px)")?.matches || false;
     let inspectAbort = null;
     let aiAbort = null;
+    let quizAbort = null;
+    let noteTimer = null;
 
     const needsSchoolAuth = computed(() =>
       ["CANVAS_BROWSER_LOGIN_REQUIRED", "SCHOOL_LOGIN_UNCONFIGURED", "INVALID_SCHOOL_CREDENTIALS", "MATERIAL_SOURCE_UNAVAILABLE"].includes(errorCode.value)
@@ -52,6 +60,20 @@ export default {
       const d = doc.value;
       if (!d) return false;
       return Boolean(d.slides?.length || d.pages?.length || d.blocks?.length);
+    });
+
+    const quizQuestions = computed(() => Array.isArray(doc.value?.quiz) ? doc.value.quiz : []);
+    const quizScore = computed(() => {
+      const qs = quizQuestions.value;
+      let answered = 0;
+      let correct = 0;
+      qs.forEach((q, idx) => {
+        if (userAnswers[idx] !== undefined) {
+          answered++;
+          if (userAnswers[idx] === q.answerIndex) correct++;
+        }
+      });
+      return { total: qs.length, answered, correct };
     });
 
     const pdfUrl = computed(() => `./api/materials/file?id=${encodeURIComponent(props.id)}`);
@@ -94,6 +116,10 @@ export default {
       });
     });
 
+    function clearUserAnswers() {
+      for (const k of Object.keys(userAnswers)) delete userAnswers[k];
+    }
+
     async function load(refresh = false) {
       inspectAbort?.abort();
       const ctrl = new AbortController();
@@ -107,6 +133,8 @@ export default {
         const data = await api(`./api/materials/inspect?${query}`, { signal: ctrl.signal });
         if (ctrl.signal.aborted) return;
         doc.value = data;
+        noteText.value = data.note || "";
+        clearUserAnswers();
         if (data.canInlinePdf && !isNarrow) tab.value = "pdf";
         else tab.value = "parsed";
       } catch (err) {
@@ -145,11 +173,75 @@ export default {
       }
     }
 
+    async function startQuiz(regenerate = false) {
+      if (quizLoading.value) return;
+      tab.value = "quiz";
+      if (!regenerate && quizQuestions.value.length) return;
+      quizAbort?.abort();
+      const ctrl = new AbortController();
+      quizAbort = ctrl;
+      quizLoading.value = true;
+      quizError.value = "";
+      if (regenerate) clearUserAnswers();
+      try {
+        const language = state.preferences.language === "en" ? "en" : "zh";
+        const res = await api("./api/materials/quiz", {
+          method: "POST",
+          body: { id: props.id, language, regenerate },
+          signal: ctrl.signal
+        });
+        if (!ctrl.signal.aborted && doc.value && Array.isArray(res?.quiz)) {
+          clearUserAnswers();
+          doc.value = { ...doc.value, quiz: res.quiz };
+        }
+      } catch (err) {
+        if (!ctrl.signal.aborted) {
+          quizError.value = err?.message || "自测题生成未能完成，请重试。";
+        }
+      } finally {
+        if (quizAbort === ctrl) quizLoading.value = false;
+      }
+    }
+
+    function chooseOption(qIdx, optIdx) {
+      if (userAnswers[qIdx] !== undefined) return;
+      userAnswers[qIdx] = optIdx;
+    }
+
+    async function flushNote() {
+      clearTimeout(noteTimer);
+      noteTimer = null;
+      if (!doc.value) return;
+      noteSaving.value = true;
+      try {
+        const targetId = props.id;
+        await api("./api/materials/note", {
+          method: "PUT",
+          body: { id: targetId, note: noteText.value }
+        });
+        if (doc.value && doc.value.id === targetId) {
+          doc.value.note = noteText.value;
+        }
+        noteSavedAt.value = true;
+      } catch {
+        // Keep draft in textarea on transient failure
+      } finally {
+        noteSaving.value = false;
+      }
+    }
+
+    function onNoteInput() {
+      noteSavedAt.value = false;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(flushNote, 550);
+    }
+
     function onKeydown(e) {
       if (e.key === "Escape") close();
     }
 
     watch(() => props.id, () => {
+      if (noteTimer) flushNote();
       searchTerm.value = "";
       doc.value = null;
       load(false);
@@ -160,17 +252,21 @@ export default {
       load(false);
     });
     onBeforeUnmount(() => {
+      if (noteTimer) flushNote();
       window.removeEventListener?.("keydown", onKeydown);
       inspectAbort?.abort();
       aiAbort?.abort();
+      quizAbort?.abort();
     });
 
     return {
       m, state, saved, kind, loading, error, errorCode, doc, tab, searchTerm,
-      aiLoading, aiError, schoolUsername, schoolPassword, schoolLoginState, needsSchoolAuth,
+      aiLoading, aiError, quizLoading, quizError, quizQuestions, quizScore, userAnswers,
+      noteText, noteSaving, noteSavedAt,
+      schoolUsername, schoolPassword, schoolLoginState, needsSchoolAuth,
       hasParsedContent, pdfUrl, downloadUrl, externalHref, sizeLabel,
       filteredSlides, filteredPages, filteredBlocks,
-      load, summarize, submitSchoolLogin, toggleSaved, close
+      load, summarize, startQuiz, chooseOption, onNoteInput, flushNote, submitSchoolLogin, toggleSaved, close
     };
   },
   template: /* html */ `
@@ -200,16 +296,22 @@ export default {
           </div>
         </header>
 
-        <div v-if="doc && (doc.canInlinePdf || hasParsedContent)" class="mat-reader-bar">
+        <div v-if="doc" class="mat-reader-bar">
           <div class="mat-tabs" role="tablist">
             <button v-if="doc.canInlinePdf" type="button" role="tab" :aria-selected="tab==='pdf'" :class="{on:tab==='pdf'}" @click="tab='pdf'">
               <Icon name="file" :size="14" />{{ $t('原件预览 (PDF)') }}
             </button>
             <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='parsed'" :class="{on:tab==='parsed'}" @click="tab='parsed'">
-              <Icon name="book" :size="14" />{{ $t('Python 解析精读') }}
+              <Icon name="book" :size="14" />{{ $t('Python 精读') }}
             </button>
             <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='ai'" :class="{on:tab==='ai'}" @click="doc.summary ? (tab='ai') : summarize()">
-              <Icon name="sparkles" :size="14" />{{ $t('AI 重点提炼') }}
+              <Icon name="sparkles" :size="14" />{{ $t('重点提炼') }}
+            </button>
+            <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='quiz'" :class="{on:tab==='quiz'}" @click="startQuiz(false)">
+              <Icon name="task" :size="14" />{{ $t('AI 自测闪卡') }}
+            </button>
+            <button type="button" role="tab" :aria-selected="tab==='note'" :class="{on:tab==='note'}" @click="tab='note'">
+              <Icon name="edit" :size="14" />{{ $t('随手笔记') }}<i v-if="noteText.trim()" class="mat-note-dot" aria-hidden="true"></i>
             </button>
           </div>
           <div class="mat-bar-right">
@@ -253,6 +355,87 @@ export default {
               <a v-if="externalHref" class="btn ghost" :href="externalHref" target="_blank" rel="noopener noreferrer">
                 <Icon name="external" :size="14" />{{ $t('前往 Canvas 原链接') }}
               </a>
+            </div>
+          </div>
+
+          <div v-else-if="tab === 'note'" class="mat-note-pane">
+            <div class="mat-note-card">
+              <header class="mat-note-head">
+                <div>
+                  <h3><Icon name="edit" :size="15" />{{ $t('本篇讲义随手笔记') }}</h3>
+                  <p>{{ $t('笔记自动跨手机与电脑加密保存在你的服务器中，复习时随时翻阅。') }}</p>
+                </div>
+                <span class="mat-note-status">
+                  <template v-if="noteSaving">{{ $t('正在保存…') }}</template>
+                  <template v-else-if="noteSavedAt">{{ $t('✓ 已同步保存') }}</template>
+                  <template v-else>{{ $t('{0} 字', noteText.length) }}</template>
+                </span>
+              </header>
+              <textarea
+                v-model="noteText"
+                class="mat-note-area"
+                maxlength="12000"
+                :placeholder="$t('在这里记录本讲核心公式、案例要点、易错陷阱或考前待背清单…')"
+                @input="onNoteInput"
+                @blur="flushNote"
+              ></textarea>
+            </div>
+          </div>
+
+          <div v-else-if="tab === 'quiz'" class="mat-ai-pane">
+            <div v-if="quizLoading" class="mat-state">
+              <span class="mat-spinner"><Icon name="sparkles" :size="24" class="spin" /></span>
+              <strong>{{ $t('DeepSeek 正在根据本讲正文出题（单选 + 判断）…') }}</strong>
+              <p>{{ $t('基于讲义真实概念与案例生成考前自测闪卡。') }}</p>
+            </div>
+            <div v-else-if="quizError" class="mat-state mat-error">
+              <Icon name="alert" :size="24" />
+              <strong>{{ $t(quizError) }}</strong>
+              <button type="button" class="btn primary" @click="startQuiz(true)"><Icon name="refresh" :size="15" />{{ $t('重新生成自测题') }}</button>
+            </div>
+            <div v-else-if="quizQuestions.length" class="mat-quiz-list">
+              <header class="mat-quiz-bar">
+                <div>
+                  <strong>{{ $t('共 {0} 道考前自测题', quizScore.total) }}</strong>
+                  <span class="mat-quiz-score">{{ $t('已答 {0}/{1} · 答对 {2} 题', quizScore.answered, quizScore.total, quizScore.correct) }}</span>
+                </div>
+                <button type="button" class="btn ghost mat-btn-sm" :disabled="quizLoading || !state.integration.deepseek.configured" @click="startQuiz(true)">
+                  <Icon name="refresh" :size="14" />{{ $t('换一组新题') }}
+                </button>
+              </header>
+
+              <article v-for="(q, qi) in quizQuestions" :key="qi" class="mat-quiz-card">
+                <div class="mat-quiz-q"><span class="mat-page-tag">Q{{ qi + 1 }}</span><strong>{{ q.question }}</strong></div>
+                <div class="mat-quiz-opts">
+                  <button
+                    v-for="(opt, oi) in q.options"
+                    :key="oi"
+                    type="button"
+                    class="mat-quiz-opt"
+                    :class="{
+                      correct: userAnswers[qi] !== undefined && oi === q.answerIndex,
+                      wrong: userAnswers[qi] === oi && oi !== q.answerIndex,
+                      dim: userAnswers[qi] !== undefined && oi !== q.answerIndex && userAnswers[qi] !== oi
+                    }"
+                    @click="chooseOption(qi, oi)"
+                  >
+                    <span>{{ opt }}</span>
+                    <b v-if="userAnswers[qi] !== undefined && oi === q.answerIndex">✓</b>
+                    <b v-else-if="userAnswers[qi] === oi && oi !== q.answerIndex">✕</b>
+                  </button>
+                </div>
+                <div v-if="userAnswers[qi] !== undefined && q.explanation" class="mat-quiz-exp">
+                  <strong>{{ userAnswers[qi] === q.answerIndex ? $t('✅ 回答正确：') : $t('💡 考点解析：') }}</strong>{{ q.explanation }}
+                </div>
+              </article>
+            </div>
+            <div v-else class="mat-state">
+              <Icon name="task" :size="26" />
+              <strong>{{ $t('基于本篇讲义生成考前自测题') }}</strong>
+              <p>{{ $t('由 AI 结合讲义原文生成 5 道高仿真单选与判断题，点击选项即可即时核对答案与解析。') }}</p>
+              <button type="button" class="btn primary" :disabled="!state.integration.deepseek.configured" @click="startQuiz(true)">
+                <Icon name="sparkles" :size="15" />{{ $t('立即生成 5 道自测题') }}
+              </button>
             </div>
           </div>
 

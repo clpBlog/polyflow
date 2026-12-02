@@ -132,15 +132,56 @@
 .dash-upcoming time,.dash-upcoming .icon,.dash-mail-list time { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .dash-upcoming button:hover span,.dash-agenda button:hover strong,.dash-mail-list button:hover strong,.planner-entry-link:hover,.dash-course-heading a:hover { color: var(--red); }
 .dash-agenda { display: grid; }
-.dash-agenda > button { min-width: 0; position: relative; display: grid; grid-template-columns: 42px 7px minmax(0,1fr); gap: 11px; align-items: start; padding: 0 0 17px; }
+.dash-agenda-row { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 0 0 16px; min-width: 0; }
+.dash-agenda-row:last-child { padding-bottom: 0; }
+.dash-agenda-row:not(:last-child)::before { position: absolute; content: ""; width: 1px; left: 56px; top: 11px; bottom: -5px; background: var(--line); }
+.dash-agenda-main, .dash-agenda > button { min-width: 0; flex: 1; position: relative; display: grid; grid-template-columns: 42px 7px minmax(0,1fr); gap: 11px; align-items: start; text-align: left; }
+.dash-agenda > button { padding: 0 0 17px; }
 .dash-agenda > button:last-child { padding-bottom: 0; }
 .dash-agenda time { font-size: 12px; color: var(--ink-2); line-height: 19px; font-variant-numeric: tabular-nums; text-align: left; }
 .dash-agenda time small { display: block; font-size: 10px; line-height: 1.25; color: var(--ink-3); }
-.dash-agenda button > i { z-index: 1; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; background: var(--entry); }
-.dash-agenda button:not(:last-child)::before { position: absolute; content: ""; width: 1px; left: 56px; top: 11px; bottom: -6px; background: var(--line); }
-.dash-agenda button span,.dash-mail-list button span { min-width: 0; display: grid; gap: 2px; }
-.dash-agenda button strong,.dash-mail-list strong { color: var(--ink); font-size: 13px; font-weight: 580; line-height: 1.45; overflow-wrap: anywhere; }
-.dash-agenda button.done strong,.planner-agenda .done strong,.planner-agenda .done .planner-entry-link { text-decoration: line-through; color: var(--ink-3); }
+.dash-agenda-main > i, .dash-agenda > button > i { z-index: 1; width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; background: var(--entry); }
+.dash-agenda-main span, .dash-agenda > button span, .dash-mail-list button span { min-width: 0; display: grid; gap: 2px; }
+.dash-agenda-main strong, .dash-agenda > button strong, .dash-mail-list strong { color: var(--ink); font-size: 13px; font-weight: 580; line-height: 1.45; overflow-wrap: anywhere; }
+.dash-agenda-main.done strong, .dash-agenda > button.done strong, .planner-agenda .done strong, .planner-agenda .done .planner-entry-link { text-decoration: line-through; color: var(--ink-3); }
+.dash-focus-start {
+  flex: none; padding: 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 660;
+  color: var(--red); background: var(--red-soft); opacity: 0; transform: translateX(4px);
+  transition: opacity .18s ease, transform .2s cubic-bezier(.16,1,.3,1);
+}
+.dash-agenda-row:hover .dash-focus-start, .dash-focus-start:focus-visible { opacity: 1; transform: translateX(0); }
+
+/* Milestone & Exam Countdown Board */
+.milestone-form { display: grid; gap: 8px; margin-bottom: 12px; padding: 11px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+.milestone-form input { width: 100%; min-width: 0; height: 33px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12.5px; }
+.milestone-form-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px; }
+.milestone-add-btn { height: 33px; padding: 0 13px; font-size: 12px; }
+.milestone-list { display: grid; gap: 8px; }
+.milestone-item {
+  display: flex; align-items: center; gap: 4px; padding: 9px 11px; border-radius: 11px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  transition: border-color .2s ease, transform .2s cubic-bezier(.16,1,.3,1);
+}
+.milestone-item:hover { transform: translateY(-1px); border-color: var(--line-strong); }
+.milestone-item.urgent { background: color-mix(in srgb, var(--danger) 7%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 28%, var(--line)); }
+.milestone-item.soon { background: color-mix(in srgb, var(--warn) 7%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 26%, var(--line)); }
+.milestone-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.milestone-copy { min-width: 0; display: grid; gap: 3px; }
+.milestone-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.milestone-tag { padding: 1px 6px; border-radius: 5px; background: var(--surface); border: 1px solid var(--line); font-weight: 620; color: var(--ink-2); }
+.milestone-copy strong { font-size: 13px; font-weight: 630; color: var(--ink); overflow-wrap: anywhere; }
+.milestone-badge {
+  flex: none; min-width: 52px; padding: 5px 8px; border-radius: 9px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+.milestone-badge b { font: 760 18px/1 var(--display); color: var(--ink); }
+.milestone-badge small { display: block; font-size: 10px; color: var(--ink-3); margin-top: 2px; }
+.milestone-badge strong { font-size: 12.5px; font-weight: 750; color: var(--danger); }
+.milestone-item.urgent .milestone-badge b { color: var(--danger); }
+.milestone-item.soon .milestone-badge b { color: var(--warn); }
+
+.planner-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.planner-ics-btn { height: 34px; padding: 0 12px; font-size: 12.5px; }
 .dash-agenda small,.dash-mail-list small { color: var(--ink-3); font-size: 11px; }
 .dash-mail-list button { display: grid; grid-template-columns: 6px minmax(0,1fr) auto; gap: 9px; align-items: start; width: 100%; padding: 10px 0; border-top: 1px solid var(--line-2); }
 .dash-mail-list button:first-child { border-top: 0; padding-top: 0; }

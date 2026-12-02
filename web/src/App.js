@@ -1,6 +1,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "./components/Icon.js";
 import WorkspaceCopilot from "./components/WorkspaceCopilot.js";
+import FocusTimerCapsule from "./components/FocusTimerCapsule.js";
 import Overlays from "./components/Overlays.js";
 import HomeView from "./views/HomeView.js";
 import AssignmentsView from "./views/AssignmentsView.js";
@@ -19,15 +20,15 @@ import { fmt } from "./utils.js";
 const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, grades: GradesView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
 
 export default {
-  components: { Icon, Overlays, WorkspaceCopilot },
+  components: { Icon, Overlays, WorkspaceCopilot, FocusTimerCapsule },
   setup() {
     const nav = computed(() => [
-      { route: "home", label: "今日概览", short: "今日", icon: "grid" },
+      { route: "home", label: "今日概览", short: "今日", icon: "grid", group: "学习核心" },
       { route: "assignments", label: "作业与测验", short: "作业", icon: "task", count: state.assignments.filter(a => !isAttendance(a) && !isResolved(a)).length },
       { route: "materials", label: "课程资料", short: "资料", icon: "folder", count: state.materials.length },
-      { route: "calendar", label: "日程日历", short: "日历", icon: "calendar" },
+      { route: "calendar", label: "日程日历", short: "日历", icon: "calendar", group: "规划与算分" },
       { route: "grades", label: "成绩与算分", short: "算分", icon: "graduation", count: state.courses.length || undefined },
-      { route: "mail-reader", label: "邮件轻读", short: "轻读", icon: "sparkles" },
+      { route: "mail-reader", label: "邮件轻读", short: "轻读", icon: "sparkles", group: "邮件与连接" },
       { route: "inbox", label: "重点邮件", short: "邮件", icon: "mail", count: unreadCount.value, accent: true },
       { route: "settings", label: "连接与设置", short: "设置", icon: "sliders" }
     ]);
@@ -134,11 +135,15 @@ export default {
           <span><strong>{{ state.app.name }}</strong><small>{{ state.app.institution && state.app.institution !== 'Your University' ? state.app.institution : $t('智能学习与个人工作台') }}</small></span>
         </a>
         <nav class="side-nav" :aria-label="$t('主导航')">
-          <a v-for="n in nav" :key="n.route" :href="'#' + n.route" class="nav-item" :class="{ on: state.route === n.route, 'nav-settings': n.route === 'settings' }"
-            :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
-            <Icon :name="n.icon" :size="19" /><span>{{ $t(n.label) }}</span>
-            <em v-if="n.count" class="nav-count" :class="{ accent: n.accent }">{{ $t(n.count) }}</em>
-          </a>
+          <template v-for="n in nav" :key="n.route">
+            <span v-if="n.group" class="rd-side-group">{{ $t(n.group) }}</span>
+            <a :href="'#' + n.route" class="nav-item" :class="{ on: state.route === n.route, 'nav-settings': n.route === 'settings' }"
+              :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
+              <Icon :name="n.icon" :size="18" /><span>{{ $t(n.label) }}</span>
+              <em v-if="n.count" class="nav-count" :class="{ accent: n.accent }">{{ $t(n.count) }}</em>
+              <i class="rd-nav-dot" aria-hidden="true"></i>
+            </a>
+          </template>
         </nav>
         <div class="side-foot">
           <div class="sync-card">
@@ -158,6 +163,7 @@ export default {
           <div class="breadcrumbs"><span>{{ $t('个人工作台') }}</span><Icon name="chevron" :size="12"/><strong>{{ $t(current.label) }}</strong></div>
           <button class="search-btn" type="button" :aria-label="$t('全局搜索')" @click="open('search')"><Icon name="search" :size="16" /><span>{{ $t('搜索工作台…') }}</span><kbd>⌘ K</kbd></button>
           <div class="top-actions">
+            <FocusTimerCapsule />
             <button class="copilot-trigger" type="button" aria-controls="workspace-copilot" :aria-expanded="copilotOpen"
               :aria-label="$t('问问助手')" aria-keyshortcuts="Control+J Meta+J" @click="toggleCopilot"><Icon name="sparkles" :size="16" /><span>{{ $t('问问助手') }}</span></button>
             <div class="locale-switch" role="group" :aria-label="$t('界面语言')"><button v-for="l in ['zh','en']" :key="l" type="button" :lang="l" :aria-pressed="state.preferences.language === l" @click="state.preferences.language = l">{{ l === 'zh' ? '中' : 'EN' }}</button></div>

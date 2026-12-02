@@ -45,7 +45,7 @@ function browserCourseSnapshot(result, previous) {
   return data;
 }
 
-export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket }) {
+export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket, schoolLogin = null }) {
   const graph = createGraphMail({ directory, origin, getKey });
   const school = createCanvasOAuth({ directory, origin, canvasBaseUrl, getKey });
   const feedFile = join(directory, "canvas-calendar-connection.json");
@@ -78,9 +78,11 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
   }
 
   async function canvasConnections() {
-    const [grant, browser, feed] = await Promise.all([
-      school.status(), browserSocket ? read(browserCanvasFile) : null, read(feedFile)
+    const hasPythonLogin = Boolean(schoolLogin && await schoolLogin.hasCredentials());
+    const [grant, rawBrowser, feed] = await Promise.all([
+      school.status(), (browserSocket || hasPythonLogin) ? read(browserCanvasFile) : null, read(feedFile)
     ]);
+    const browser = rawBrowser || (hasPythonLogin ? { id: randomUUID(), checkedAt: "1970-01-01T00:00:00.000Z", data: null } : null);
     return { grant, browser, feed };
   }
 
@@ -92,11 +94,14 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
   }
 
   async function readBrowserCanvas(record, force) {
-    if (!force && Date.now() - Date.parse(record.checkedAt) < refreshInterval) return record;
+    if (!force && record.data && Date.now() - Date.parse(record.checkedAt) < refreshInterval) return record;
     let { data, id, sourceAccountKey, hideCached } = record;
     let error = null;
     try {
-      const result = await serial("browser", () => readBrowser(browserSocket, "/canvas/courses"));
+      const usePython = Boolean(schoolLogin && await schoolLogin.hasCredentials());
+      const result = await serial("browser", () =>
+        usePython ? schoolLogin.syncCanvas() : readBrowser(browserSocket, "/canvas/courses")
+      );
       const account = typeof result.sourceAccountKey === "string" && /^[a-f0-9]{64}$/.test(result.sourceAccountKey)
         ? result.sourceAccountKey : null;
       const changedAccount = Boolean(account && sourceAccountKey && account !== sourceAccountKey);

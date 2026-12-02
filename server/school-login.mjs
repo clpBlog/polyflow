@@ -264,6 +264,30 @@ export function createSchoolLogin({ directory, canvasBaseUrl, getKey, envExtra =
     };
   }
 
+  async function syncCanvas() {
+    const loaded = await loadDecrypted();
+    if (!loaded?.creds?.username || !loaded?.creds?.password) {
+      throw new ApiError(409, "SCHOOL_LOGIN_UNCONFIGURED", "请先在「连接与设置」填写学校账号与密码。");
+    }
+    const canvasOrigin = checkOrigin();
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const res = await runPythonSaml("sync", {
+      canvasOrigin,
+      username: loaded.creds.username,
+      password: loaded.creds.password,
+      cookieJarPath
+    }, envExtra);
+
+    if (!res?.ok) {
+      throw new ApiError(409, res?.code || "CANVAS_SYNC_FAILED", res?.message || "无法通过 Python 同步课程与作业。");
+    }
+    if (res.reauthenticated) {
+      writePrivateJson(storePath, { ...loaded.record, verifiedAt: new Date().toISOString() }).catch(() => {});
+    }
+    const { ok: _ok, reauthenticated: _re, ...snapshot } = res;
+    return snapshot;
+  }
+
   async function handle(req, res, path) {
     if (path !== "/api/school-login") return false;
     if (req.method === "GET") {
@@ -289,6 +313,7 @@ export function createSchoolLogin({ directory, canvasBaseUrl, getKey, envExtra =
     saveAndVerify,
     clearCredentials,
     fetchMaterial,
-    fetchGrades
+    fetchGrades,
+    syncCanvas
   };
 }

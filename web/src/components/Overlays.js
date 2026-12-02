@@ -7,8 +7,11 @@ import { personalTasks, setTaskDone, taskBusy } from "../personalTasks.js";
 import {
   state, privateServer, agendaEvents, calendarOnly, close, open, openMail, go, toggleComplete, search, statusOf, isSubmitted, isComplete, isAttendance, browserSubmissionUnknown,
   loginCanvasBridge, connectCanvasToken, disconnectCanvas, testDeepSeek, toast,
-  loginOutlookBridge, connectOutlookLocal, disconnectOutlook
+  loginOutlookBridge, connectOutlookLocal, disconnectOutlook, refreshWorkspace
 } from "../store.js";
+import { startFocusForEntry } from "../focusTimer.js";
+import { downloadWorkspaceIcs } from "../icsExport.js";
+import { syncGradesFromCanvas } from "../gradebook.js";
 import { dateTime, dueLabel, countdown, addDays, dayKey, fromDayKey, hkParts, fmt, courseColor } from "../utils.js";
 
 const Modal = {
@@ -104,12 +107,71 @@ const SearchPalette = {
   setup() {
     const term = ref("");
     const index = ref(0);
-    const results = computed(() => search(term.value));
+    const quickActions = [
+      {
+        type: "action",
+        id: "act-sync",
+        actionIcon: "refresh",
+        title: "立即全量同步课程、作业与最新出分",
+        meta: "通过服务端 Python 直连刷新工作台与成绩单",
+        keywords: "sync refresh python 同步 刷新 成绩 出分",
+        run: async () => { close(); await Promise.allSettled([refreshWorkspace(), syncGradesFromCanvas({ silent: false })]); }
+      },
+      {
+        type: "action",
+        id: "act-focus25",
+        actionIcon: "clock",
+        title: "开启 25 分钟沉浸式番茄专注",
+        meta: "在顶栏启动专注计时器并统计本周学时",
+        keywords: "focus pomodoro timer 番茄 专注 计时",
+        run: () => { close(); startFocusForEntry({ minutes: 25 }); }
+      },
+      {
+        type: "action",
+        id: "act-ics",
+        actionIcon: "download",
+        title: "导出日程与截止提醒为 .ics 手机闹钟",
+        meta: "一键导入 iPhone / Mac / 系统日历触发锁屏提醒",
+        keywords: "ics calendar export alarm 导出 日历 闹钟 手机",
+        run: () => { close(); downloadWorkspaceIcs(); }
+      },
+      {
+        type: "action",
+        id: "act-grades",
+        actionIcon: "graduation",
+        title: "打开科目成绩与学期 GPA 算分器",
+        meta: "查看各科已出分测验、目标倒推与 PolyU 4.3 绩点",
+        keywords: "gpa grade score 成绩 算分 绩点",
+        run: () => { close(); go("grades"); }
+      },
+      {
+        type: "action",
+        id: "act-theme",
+        actionIcon: "moon",
+        title: "切换浅色 / 深色工作台主题",
+        meta: "即时切换日间与夜间阅读模式",
+        keywords: "theme dark light 深色 浅色 暗黑 主题",
+        run: () => {
+          const isDark = state.theme === "dark" || (state.theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+          state.theme = isDark ? "light" : "dark";
+          close();
+        }
+      }
+    ];
+    const results = computed(() => {
+      const q = term.value.trim().toLowerCase();
+      const matchedActions = q
+        ? quickActions.filter(a => `${a.title} ${a.meta} ${a.keywords}`.toLowerCase().includes(q))
+        : quickActions.slice(0, 4);
+      const dataHits = search(term.value);
+      return [...matchedActions, ...(q ? dataHits : dataHits.slice(0, 6))];
+    });
     watch(term, () => (index.value = 0));
-    const label = { assignment: "作业", mail: "邮件", material: "资料", course: "课程", task: "待办" };
+    const label = { action: "快捷动作", assignment: "作业", mail: "邮件", material: "资料", course: "课程", task: "待办" };
     const icon = { assignment: "task", mail: "mail", material: "folder", course: "graduation", task: "check" };
     function pick(item) {
       if (!item) return;
+      if (item.type === "action") { item.run(); return; }
       if (item.type === "assignment") open("assignment", item.id);
       else if (item.type === "material") open("material", item.id);
       else if (item.type === "mail") openMail(item.id);
@@ -133,16 +195,16 @@ const SearchPalette = {
     <Modal kind="palette">
       <label class="palette-input">
         <Icon name="search" />
-        <input v-model="term" type="search" autocomplete="off" :placeholder="$t('搜索课程、作业、课件、邮件或待办')" :aria-label="$t('全局搜索')" data-autofocus @keydown="key" />
+        <input v-model="term" type="search" autocomplete="off" :placeholder="$t('搜索课程、讲义、作业，或输入快捷动作（如：专注 / 同步 / 导出）…')" :aria-label="$t('全局搜索')" data-autofocus @keydown="key" />
         <kbd>Esc</kbd>
       </label>
       <div class="palette-results" role="listbox">
-        <p v-if="!results.length" class="palette-empty">{{ $t('没有找到“{0}”。可以试试课程代码，例如 CS202。', term) }}</p>
+        <p v-if="!results.length" class="palette-empty">{{ $t('没有找到“{0}”。可以试试课程代码，例如 GS506。', term) }}</p>
         <button v-for="(r, i) in results" :key="r.type + r.id" type="button" role="option" :aria-selected="i === index"
-          class="palette-item" :class="{ on: i === index }" @mouseenter="index = i" @click="pick(r)">
-          <span class="palette-icon" :style="r.color ? { color: courseColor(r.color) } : null"><Icon :name="icon[r.type]" :size="16" /></span>
+          class="palette-item" :class="{ on: i === index, 'is-action': r.type === 'action' }" @mouseenter="index = i" @click="pick(r)">
+          <span class="palette-icon" :class="{ 'action-icon': r.type === 'action' }" :style="r.color ? { color: courseColor(r.color) } : null"><Icon :name="r.actionIcon || icon[r.type]" :size="16" /></span>
           <span class="palette-copy"><strong>{{ $t(r.title) }}</strong><small>{{ $t(r.meta) }}</small></span>
-          <span class="palette-type">{{ $t(label[r.type]) }}</span>
+          <span class="palette-type" :class="{ 'action-pill': r.type === 'action' }">{{ $t(label[r.type]) }}</span>
         </button>
       </div>
     </Modal>`

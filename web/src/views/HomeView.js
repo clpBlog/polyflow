@@ -4,6 +4,8 @@ import DeadlineRail from "../components/DeadlineRail.js";
 import MaterialCard from "../components/MaterialCard.js";
 import PersonalTasks from "../components/PersonalTasks.js";
 import TossedMetricCard from "../components/TossedMetricCard.js";
+import MilestoneBoard from "../components/MilestoneBoard.js";
+import { startFocusForEntry } from "../focusTimer.js";
 import { personalTasks } from "../personalTasks.js";
 import { scheduleByDay } from "../schedule.js";
 import { courseOptions, courseModulesLink, matchesCourse, shortCourseCode } from "../courseFilters.js";
@@ -18,7 +20,7 @@ function assignmentKind(a) {
 }
 
 export default {
-  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard },
+  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard, MilestoneBoard },
   setup() {
     const focus = computed(() => upcoming.value[0] || pending.value.at(-1));
     const next = computed(() => upcoming.value.filter(a => a.id !== focus.value?.id).slice(0, 4));
@@ -54,7 +56,7 @@ export default {
     });
     return {
       state, privateServer, pending, focus, next, weekCount, actionable, undated, tasks, tasksToday, today, unread, recentMail, shortCourseCode,
-      priorityMails, materials, courses, go, open, openMail, seeMail, visitAgenda, toggleComplete, refreshWorkspace,
+      priorityMails, materials, courses, go, open, openMail, seeMail, visitAgenda, toggleComplete, refreshWorkspace, startFocusForEntry,
       todayKey: () => dayKey(new Date()), dateText: () => fmt.full.format(new Date()), greeting, dateTime, courseColor, assignmentKind,
       savedCount: computed(() => state.materials.filter(m => state.saved.has(m.id)).length),
       nearDeadline: computed(() => {
@@ -105,10 +107,14 @@ export default {
           <PersonalTasks/>
         </div>
         <aside class="dash-stack">
+          <MilestoneBoard/>
           <section class="dash-panel">
             <header class="dash-panel-head"><h2><Icon name="calendar"/>{{ $t('今日安排') }}</h2><button class="dash-text-link" type="button" @click="go('calendar',{date:todayKey()})">{{ $t('完整日历') }} <Icon name="arrow" :size="13"/></button></header>
             <div v-if="today.length" class="dash-agenda">
-              <button v-for="e in today" :key="e.key" type="button" :class="{done:e.done}" @click="visitAgenda(e)" :style="{'--entry':e.color}"><time>{{ $t(e.time) }}<small v-if="e.end">{{ $t('–{0}', e.end) }}</small></time><i></i><span><strong>{{ $t(e.title) }}</strong><small>{{ $t(e.label) }}<template v-if="e.detail"> {{ $t('· {0}', e.detail) }}</template></small></span></button>
+              <div v-for="e in today" :key="e.key" class="dash-agenda-row" :class="{done:e.done}" :style="{'--entry':e.color}">
+                <button type="button" class="dash-agenda-main" :class="{done:e.done}" @click="visitAgenda(e)"><time>{{ $t(e.time) }}<small v-if="e.end">{{ $t('–{0}', e.end) }}</small></time><i></i><span><strong>{{ $t(e.title) }}</strong><small>{{ $t(e.label) }}<template v-if="e.detail"> {{ $t('· {0}', e.detail) }}</template></small></span></button>
+                <button v-if="!e.done" type="button" class="dash-focus-start" :title="$t('开启 25 分钟番茄专注')" @click.stop="startFocusForEntry({ title: e.title, minutes: 25, entryKey: e.key })">▶ {{ $t('专注') }}</button>
+              </div>
             </div>
             <div v-else class="dash-small-empty"><Icon name="calendar"/>{{ $t('今日没有安排。') }}<button type="button" class="link" @click="go('calendar')">{{ $t('添加待办') }}</button></div>
           </section>

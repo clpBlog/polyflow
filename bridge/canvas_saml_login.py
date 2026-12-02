@@ -712,6 +712,273 @@ def _fetch_grades_once(opener: urllib.request.OpenerDirector, canvas_origin: str
     }
 
 
+def _strip_html_summary(raw_html: str, limit: int = 280) -> str:
+    if not raw_html or not isinstance(raw_html, str):
+        return ""
+    cleaned = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", raw_html, flags=re.I | re.S)
+    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+    cleaned = html_mod.unescape(cleaned)
+    return " ".join(cleaned.split())[:limit]
+
+
+def _classify_material_type(title: str, item_type: str = "", path: str = "") -> str:
+    low = title.lower()
+    if low.endswith(".pdf"):
+        return "PDF"
+    if re.search(r"\.(pptx?|key)$", low):
+        return "SLIDES"
+    if re.search(r"\.(zip|rar|7z|tar|gz)$", low):
+        return "ZIP"
+    if re.search(r"\.(mp4|mov|mkv)$|recording|panopto|video", low):
+        return "VIDEO"
+    it = (item_type or "").lower()
+    if it == "page" or "/pages/" in path:
+        return "PAGE"
+    if it == "externaltool" or "/external_tools/" in path:
+        return "TOOL"
+    if it == "externalurl":
+        return "LINK"
+    return "FILE"
+
+
+def _normalize_iso_due(raw_val) -> str:
+    if not raw_val or not isinstance(raw_val, str):
+        return ""
+    s = raw_val.strip()
+    if not re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d", s):
+        return ""
+    return s
+
+
+def _sync_workspace_once(opener: urllib.request.OpenerDirector, canvas_origin: str) -> dict:
+    user_info, u_st, u_url = _api_get_json(opener, f"{canvas_origin}/api/v1/users/self", timeout=15)
+    if u_st == 401 or _is_login_url(u_url, canvas_origin):
+        raise SchoolLoginError("SESSION_EXPIRED", "会话已过期")
+    user_id = str((user_info or {}).get("id") or "")
+
+    courses_raw, status, final_url = _api_get_json(
+        opener,
+        f"{canvas_origin}/api/v1/courses?enrollment_state=active&per_page=40",
+        timeout=20,
+    )
+    if status == 401 or _is_login_url(final_url, canvas_origin):
+        raise SchoolLoginError("SESSION_EXPIRED", "会话已过期")
+    if status != 200 or not isinstance(courses_raw, list):
+        raise SchoolLoginError("CANVAS_SYNC_FAILED", "暂时无法从 Canvas 读取课程列表。")
+
+    import datetime as dt_mod
+    import hashlib
+
+    courses_out = []
+    assignments_out = []
+    materials_out = {}
+    unavailable_mat_ids = []
+
+    for c in courses_raw[:40]:
+        if not isinstance(c, dict) or not c.get("id") or not c.get("name"):
+            continue
+        cid = str(c["id"])
+        cname = " ".join(str(c["name"]).split())[:160]
+        raw_code = str(c.get("course_code") or "")
+        code_m = re.search(r"\b[A-Z]{2,6}\s?\d{3,5}[A-Z]?\b", f"{raw_code} {cname}", re.ASCII)
+        code = code_m.group(0) if code_m else raw_code[:32]
+        courses_out.append({"id": cid, "name": cname, "code": code})
+
+        # 1. Fetch assignments + submission states
+        assigns, a_st, a_url = _api_get_json(
+            opener,
+            f"{canvas_origin}/api/v1/courses/{cid}/assignments?include[]=submission&per_page=100",
+            timeout=20,
+        )
+        if a_st == 401 or _is_login_url(a_url, canvas_origin):
+            raise SchoolLoginError("SESSION_EXPIRED", "会话已过期")
+        if a_st == 200 and isinstance(assigns, list):
+            for a in assigns:
+                if not isinstance(a, dict) or not a.get("id") or not a.get("name"):
+                    continue
+                if a.get("published") is False:
+                    continue
+                aid = str(a["id"])
+                atitle = " ".join(str(a["name"]).split())[:240]
+                sub = a.get("submission") if isinstance(a.get("submission"), dict) else {}
+                wf = str(sub.get("workflow_state") or "").lower()
+                missing = bool(sub.get("missing"))
+                has_score = sub.get("score") is not None and not isinstance(sub.get("score"), bool)
+                if has_score or wf == "graded":
+                    sub_state = "graded"
+                elif wf in ("submitted", "pending_review") or sub.get("submitted_at"):
+                    sub_state = "submitted"
+                elif missing:
+                    sub_state = "missing"
+                else:
+                    sub_state = "unsubmitted"
+
+                is_quiz = bool(a.get("quiz_id") or "online_quiz" in (a.get("submission_types") or []))
+                is_disc = "discussion_topic" in (a.get("submission_types") or [])
+                category = "quiz" if is_quiz else ("discussion" if is_disc else "assignment")
+                html_url = str(a.get("html_url") or f"{canvas_origin}/courses/{cid}/assignments/{aid}")
+                if not html_url.startswith(canvas_origin):
+                    html_url = f"{canvas_origin}/courses/{cid}/assignments/{aid}"
+
+                pts = a.get("points_possible")
+                pts_label = f"{pts:g} 分" if isinstance(pts, (int, float)) and pts > 0 else ""
+                desc = _strip_html_summary(a.get("description") or "")
+
+                row = {
+                    "id": f"canvas-{cid}-{aid}",
+                    "courseId": cid,
+                    "assignmentId": aid,
+                    "course": cname,
+                    "code": code,
+                    "title": atitle,
+                    "category": category,
+                    "live": True,
+                    "source": html_url,
+                    "due": _normalize_iso_due(a.get("due_at")),
+                    "submissionState": sub_state,
+                    "isSubmitted": sub_state in ("graded", "submitted"),
+                    "submission": "在线提交" if a.get("submission_types") else "请在 Canvas 查看",
+                    "format": "Canvas 作业",
+                }
+                if pts_label:
+                    row["points"] = pts_label
+                if desc:
+                    row["summary"] = desc
+                if sub.get("submitted_at"):
+                    row["submittedAt"] = _normalize_iso_due(sub.get("submitted_at"))
+                assignments_out.append(row)
+
+        # 2. Fetch course materials (Modules REST API -> HTML Modules fallback -> Files REST fallback)
+        course_mat_count = 0
+        mods, m_st, m_url = _api_get_json(
+            opener,
+            f"{canvas_origin}/api/v1/courses/{cid}/modules?include[]=items&per_page=100",
+            timeout=20,
+        )
+        if m_st == 401 or _is_login_url(m_url, canvas_origin):
+            raise SchoolLoginError("SESSION_EXPIRED", "会话已过期")
+
+        if m_st == 200 and isinstance(mods, list) and mods:
+            for mod in mods:
+                if not isinstance(mod, dict):
+                    continue
+                mod_name = " ".join(str(mod.get("name") or "课程模块").split())[:120]
+                items = mod.get("items")
+                expected_count = mod.get("items_count")
+                if (
+                    not isinstance(items, list)
+                    or (isinstance(expected_count, int) and len(items) < expected_count)
+                ) and mod.get("id"):
+                    full_items, i_st, _ = _api_get_json(
+                        opener,
+                        f"{canvas_origin}/api/v1/courses/{cid}/modules/{mod['id']}/items?per_page=100",
+                        timeout=15,
+                    )
+                    if i_st == 200 and isinstance(full_items, list):
+                        items = full_items
+                for it in items if isinstance(items, list) else []:
+                    if not isinstance(it, dict) or not it.get("id") or not it.get("title"):
+                        continue
+                    itype = str(it.get("type") or "")
+                    if itype in ("Assignment", "Quiz", "Discussion", "SubHeader"):
+                        continue
+                    item_id = str(it["id"])
+                    mtitle = " ".join(str(it["title"]).split())[:240]
+                    source_path = f"/courses/{cid}/modules/items/{item_id}"
+                    mkind = _classify_material_type(mtitle, itype, source_path)
+                    mid = f"canvas-material-{cid}-{item_id}"
+                    materials_out.setdefault(mid, {
+                        "id": mid,
+                        "courseId": cid,
+                        "course": cname,
+                        "title": mtitle,
+                        "type": mkind,
+                        "meta": f"{mod_name} · Canvas",
+                        "updated": "Python 直连同步",
+                        "source": f"{canvas_origin}{source_path}",
+                        "live": True,
+                    })
+                    course_mat_count += 1
+
+        if course_mat_count == 0:
+            # Try HTML modules page (some courses restrict Modules REST API for students)
+            try:
+                resp = opener.open(f"{canvas_origin}/courses/{cid}/modules", timeout=15)
+                if not _is_login_url(resp.geturl(), canvas_origin) and _origin_of(resp.geturl()) == canvas_origin:
+                    m_html = resp.read(3 * 1024 * 1024).decode("utf-8", errors="replace")
+                    for grp in re.finditer(r"""<div[^>]+class=["'][^"']*context_module\b[^"']*["'][^>]*>(.*?)</div>\s*(?=<div[^>]+class=["'][^"']*context_module|\Z)""", m_html, re.I | re.S):
+                        chunk = grp.group(1)
+                        hm = re.search(r"""class=["'][^"']*(?:ig-header-title|name)[^"']*["'][^>]*>\s*([^<]+?)\s*<""", chunk, re.I)
+                        mod_name = " ".join(html_mod.unescape(hm.group(1) if hm else "课程模块").split())[:120]
+                        for lm in re.finditer(r"""<a[^>]+class=["'][^"']*(?:ig-title|item_link)[^"']*["'][^>]+href=["']([^"']+)["'][^>]*>(.*?)</a>""", chunk, re.I | re.S):
+                            href_raw = html_mod.unescape(lm.group(1)).split("?")[0].split("#")[0]
+                            title_raw = " ".join(re.sub(r"<[^>]+>", " ", html_mod.unescape(lm.group(2))).split())[:240]
+                            pm = re.match(rf"^(?:{re.escape(canvas_origin)})?(/courses/{cid}/(?:modules/items/([1-9]\d{{0,19}})|files/[1-9]\d{{0,19}}|pages/[^/?#]+))/?$", href_raw)
+                            if not pm or not title_raw:
+                                continue
+                            rel_path = pm.group(1).rstrip("/")
+                            key = pm.group(2) or hashlib.sha256(rel_path.removeprefix(f"/courses/{cid}/").encode()).hexdigest()
+                            mid = f"canvas-material-{cid}-{key}"
+                            materials_out.setdefault(mid, {
+                                "id": mid,
+                                "courseId": cid,
+                                "course": cname,
+                                "title": title_raw,
+                                "type": _classify_material_type(title_raw, "", rel_path),
+                                "meta": f"{mod_name} · Canvas",
+                                "updated": "Python 直连同步",
+                                "source": f"{canvas_origin}{rel_path}",
+                                "live": True,
+                            })
+                            course_mat_count += 1
+            except Exception:
+                pass
+
+        if course_mat_count == 0:
+            files_raw, f_st, _ = _api_get_json(opener, f"{canvas_origin}/api/v1/courses/{cid}/files?per_page=100", timeout=15)
+            if f_st == 200 and isinstance(files_raw, list):
+                for fobj in files_raw:
+                    if not isinstance(fobj, dict) or not fobj.get("id"):
+                        continue
+                    fid = str(fobj["id"])
+                    ftitle = " ".join(str(fobj.get("display_name") or fobj.get("filename") or f"file-{fid}").split())[:240]
+                    rel_path = f"/courses/{cid}/files/{fid}"
+                    key = hashlib.sha256(f"files/{fid}".encode()).hexdigest()
+                    mid = f"canvas-material-{cid}-{key}"
+                    materials_out.setdefault(mid, {
+                        "id": mid,
+                        "courseId": cid,
+                        "course": cname,
+                        "title": ftitle,
+                        "type": _classify_material_type(ftitle, "File", rel_path),
+                        "meta": "课程文件 · Canvas",
+                        "updated": "Python 直连同步",
+                        "source": f"{canvas_origin}{rel_path}",
+                        "live": True,
+                    })
+                    course_mat_count += 1
+            elif m_st in (401, 403):
+                unavailable_mat_ids.append(cid)
+
+    account_key = hashlib.sha256(f"{canvas_origin}\n{user_id}".encode()).hexdigest() if user_id else ""
+    now_iso = dt_mod.datetime.now(dt_mod.timezone.utc).isoformat().replace("+00:00", "Z")
+    return {
+        "sourceMode": "browser",
+        "fetchedAt": now_iso,
+        "courses": courses_out,
+        "assignments": assignments_out[:3000],
+        "materials": list(materials_out.values())[:3000],
+        "counts": {
+            "courses": len(courses_out),
+            "assignments": min(3000, len(assignments_out)),
+            "materials": min(3000, len(materials_out)),
+        },
+        "unavailableCourseIds": [],
+        "unavailableMaterialCourseIds": unavailable_mat_ids,
+        **({"sourceAccountKey": account_key} if account_key else {}),
+    }
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -781,6 +1048,22 @@ def main() -> int:
                 perform_saml_login(opener, canvas_origin, username, password)
                 _save_cookies(cj, jar_path)
                 result = _fetch_grades_once(opener, canvas_origin)
+                _save_cookies(cj, jar_path)
+                print(json.dumps({"ok": True, **result, "reauthenticated": True}))
+                return 0
+
+        if mode == "sync":
+            try:
+                result = _sync_workspace_once(opener, canvas_origin)
+                _save_cookies(cj, jar_path)
+                print(json.dumps({"ok": True, **result}))
+                return 0
+            except SchoolLoginError as first_err:
+                if first_err.code != "SESSION_EXPIRED":
+                    raise
+                perform_saml_login(opener, canvas_origin, username, password)
+                _save_cookies(cj, jar_path)
+                result = _sync_workspace_once(opener, canvas_origin)
                 _save_cookies(cj, jar_path)
                 print(json.dumps({"ok": True, **result, "reauthenticated": True}))
                 return 0

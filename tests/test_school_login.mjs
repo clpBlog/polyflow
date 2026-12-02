@@ -129,7 +129,23 @@ test("Python SAML school login encrypts credentials at 0600, auto-applies ADFS d
 
     if (u.pathname === "/api/v1/courses") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end("while(1);" + JSON.stringify([{ id: 99, name: "GS506" }]));
+      res.end("while(1);" + JSON.stringify([{ id: 99, name: "GS506 Entrepreneurial Finance", course_code: "GS506" }]));
+      return;
+    }
+
+    if (u.pathname === "/api/v1/courses/99/assignments") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("while(1);" + JSON.stringify([
+        { id: 301, name: "Quick Test - MCQs", due_at: "2026-12-08T06:00:00Z", points_possible: 100, submission_types: ["online_quiz"], submission: { workflow_state: "unsubmitted" } }
+      ]));
+      return;
+    }
+
+    if (u.pathname === "/api/v1/courses/99/modules") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end("while(1);" + JSON.stringify([
+        { id: 10, name: "Week 1", items: [{ id: 777, title: "MM5T22 模块1 中文.pdf", type: "File" }] }
+      ]));
       return;
     }
 
@@ -251,4 +267,12 @@ test("Python SAML school login encrypts credentials at 0600, auto-applies ADFS d
   assert.equal(doc.canInlinePdf, true);
   assert.equal(doc.filename, "MM5T22 模块1 中文.pdf");
   assert.equal(adfsLogins, 2); // Automatically re-authenticated once after session expired!
+
+  // Pure-Python full workspace sync fetches courses, assignments, and module materials directly
+  const syncedWorkspace = await schoolLogin.syncCanvas();
+  assert.equal(syncedWorkspace.counts.courses, 1);
+  assert.equal(syncedWorkspace.counts.assignments, 1);
+  assert.equal(syncedWorkspace.counts.materials, 1);
+  assert.equal(syncedWorkspace.assignments[0].id, "canvas-99-301");
+  assert.equal(syncedWorkspace.materials[0].id, "canvas-material-99-777");
 });

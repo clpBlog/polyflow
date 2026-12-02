@@ -17,7 +17,7 @@ const socketCookieName = "__Secure-polyflow-desktop";
 const socketTicketSeconds = 300;
 
 // One owner behind an HTTPS reverse proxy. This mode never starts a desktop connector.
-export function createPrivateServer({ dataRoot, appName, appVersion, institution, canvasBaseUrl, origin, password, syncKey, getKey, canvasToken, fetchCanvasToken, ai, browserSocket = process.env.POLYFLOW_BROWSER_SOCKET }) {
+export function createPrivateServer({ dataRoot, appName, appVersion, institution, canvasBaseUrl, origin, password, syncKey, getKey, canvasToken, fetchCanvasToken, ai, schoolLogin = null, browserSocket = process.env.POLYFLOW_BROWSER_SOCKET }) {
   if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin) {
     throw new Error("POLYFLOW_PUBLIC_ORIGIN 需要填写完整的 HTTPS 来源，例如 https://planner.example.com");
   }
@@ -27,7 +27,7 @@ export function createPrivateServer({ dataRoot, appName, appVersion, institution
   const device = syncKey ? digest("Bearer " + syncKey) : null;
   const directory = join(dataRoot, "private");
   const owner = createOwnerAuth({ directory, password, syncKey });
-  const sources = createPrivateSources({ directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket });
+  const sources = createPrivateSources({ directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket, schoolLogin });
   const handleDisplay = createBrowserDisplay(browserSocket ? join(dirname(browserSocket), "display.sock") : null);
   const queues = new Map();
   const pathFor = (source) => join(directory, source + ".json");
