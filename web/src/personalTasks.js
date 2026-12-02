@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from "vue";
 import { api, readStorage } from "./utils.js";
 import { state, toast } from "./store.js";
+import { celebrate } from "./motion.js";
 
 // Keep the browser's own list separate from the list on a signed-in private server.
 const prefix = "polyflow-personal-task-";
@@ -207,7 +208,10 @@ export async function setTaskDone(id, done) {
     const task = localTasks.get(id);
     saved = task && saveLocally({ ...task, done });
   }
-  if (saved) toast(done ? "待办已完成" : "已重新打开待办");
+  if (!saved) return;
+  if (!done) return toast("已重新打开待办");
+  celebrate();
+  toast("待办已完成", { tone: "success", action: { label: "撤销", run: () => setTaskDone(id, false) } });
 }
 
 export async function removePersonalTask(id) {

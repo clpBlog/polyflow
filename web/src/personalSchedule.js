@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from "vue";
 import { api, readStorage } from "./utils.js";
 import { state, toast } from "./store.js";
+import { celebrate } from "./motion.js";
 
 const prefix = "polyflow-personal-schedule-";
 const localItems = reactive(new Map());
@@ -223,7 +224,10 @@ export async function setScheduleDone(id, done) {
     const item = localItems.get(id);
     saved = item && saveLocally({ ...item, done });
   }
-  if (saved) toast(done ? "日程已完成" : "已重新打开日程");
+  if (!saved) return;
+  if (!done) return toast("已重新打开日程");
+  celebrate();
+  toast("日程已完成", { tone: "success", action: { label: "撤销", run: () => setScheduleDone(id, false) } });
 }
 
 export async function removePersonalSchedule(id) {

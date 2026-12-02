@@ -801,3 +801,34 @@ Object.assign(messages, {
   "累计已获加权分：{0} / 已出分权重 {1}%": "Earned weighted points: {0} / {1}% graded weight",
   "查看当前等级分数线换算参考（{0}）": "Grade cutoff reference ({0})"
 });
+
+// Motion, sidebar rail and live dashboard widgets.
+Object.assign(messages, {
+  "展开侧栏": "Expand sidebar",
+  "收起侧栏": "Collapse sidebar",
+  "撤销": "Undo",
+  "本周进度：已完成 {0}/{1} 项": "This week: {0} of {1} deadlines done",
+  "本周已完成 {0}/{1}": "{0}/{1} done this week",
+  "查看本周作业": "View this week's assignments",
+  "已完成 {0}/{1} 项": "{0} of {1} done",
+  "完成率 {0}%": "{0}% complete",
+  "收藏占比 {0}%": "{0}% saved",
+  "已读 {0}%": "{0}% read",
+  "现在 {0}": "Now {0}",
+  "柱高表示当天繁忙度": "Bar height shows how busy each day is",
+  "香港理工大学": "PolyU Campus",
+  "理大校园四季切换": "PolyU campus seasons",
+  "春": "Spring",
+  "夏": "Summer",
+  "秋": "Autumn",
+  "冬": "Winter",
+  "春日木棉与紫荆": "Spring Kapok & Bauhinia",
+  "晴夏碧空与喷泉": "Summer Azure Sky & Fountain",
+  "红砖金秋与银杏": "Autumn Red Bricks & Ginkgo",
+  "暖冬晴雪与星夜": "Winter Snow & Starlight",
+  "☀️ 白昼": "☀️ Day",
+  "🌙 夜色": "🌙 Night",
+  "◐ 自动·昼": "◐ Auto · Day",
+  "◐ 自动·夜": "◐ Auto · Night",
+  "切换白昼 / 夜色 / 自动跟随时间": "Cycle Day / Night / Auto time"
+});

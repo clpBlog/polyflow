@@ -1,11 +1,11 @@
 // Cache the Vue shell on the first visit. Account responses stay on the network.
-const CACHE_NAME = "polyflow-vue-v1.0.8";
+const CACHE_NAME = "polyflow-vue-v1.0.11";
 const files = [
-  "index.html", "styles/app.css", "styles/dashboard.css", "styles/courses.css", "styles/account.css", "styles/mail-reader.css", "styles/grades.css", "styles/copilot.css", "assets/campus-hero.webp", "manifest.webmanifest", "assets/app-icon.svg", "assets/icon-512.png",
+  "index.html", "styles/app.css", "styles/dashboard.css", "styles/courses.css", "styles/account.css", "styles/mail-reader.css", "styles/grades.css", "styles/copilot.css", "styles/polish.css", "manifest.webmanifest", "assets/app-icon.svg", "assets/icon-512.png",
   "assets/icon-192.png", "vendor/vue.esm-browser.prod.js", "src/main.js", "src/App.js", "src/i18n.js", "src/messages.js", "src/mailReader.js",
-  "src/store.js", "src/utils.js", "src/demo.js", "src/personalTasks.js", "src/personalSchedule.js", "src/gradebook.js", "src/schoolLogin.js", "src/focusTimer.js", "src/icsExport.js", "src/workspaceState.js", "src/workspaceCopilot.js", "src/courseFilters.js", "src/schedule.js",
+  "src/store.js", "src/utils.js", "src/demo.js", "src/personalTasks.js", "src/personalSchedule.js", "src/gradebook.js", "src/schoolLogin.js", "src/focusTimer.js", "src/icsExport.js", "src/workspaceState.js", "src/workspaceCopilot.js", "src/courseFilters.js", "src/schedule.js", "src/motion.js",
   ...["CalendarView", "AssignmentsView", "HomeView", "InboxView", "MailReaderView", "MaterialsView", "GradesView", "SettingsView"].map((name) => "src/views/" + name + ".js"),
-  ...["AssignmentRow", "DeadlineRail", "FocusTimerCapsule", "Icon", "MaterialCard", "MaterialReaderModal", "MilestoneBoard", "Overlays", "PersonalTasks", "PrivateConnections", "OwnerAccount", "SchoolLoginCard", "TossedMetricCard", "WorkspaceCopilot", "ui"].map((name) => "src/components/" + name + ".js")
+  ...["AssignmentRow", "DeadlineRail", "FocusTimerCapsule", "HeroScene", "Icon", "LiveWidgets", "MaterialCard", "MaterialReaderModal", "MilestoneBoard", "Overlays", "PersonalTasks", "PrivateConnections", "OwnerAccount", "SchoolLoginCard", "TossedMetricCard", "WorkspaceCopilot", "ui"].map((name) => "src/components/" + name + ".js")
 ];
 const assets = new Set(files.map((file) => new URL(file, self.registration.scope).href));
 const entry = new URL("index.html", self.registration.scope).href;

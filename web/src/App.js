@@ -1,4 +1,4 @@
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue";
 import Icon from "./components/Icon.js";
 import WorkspaceCopilot from "./components/WorkspaceCopilot.js";
 import FocusTimerCapsule from "./components/FocusTimerCapsule.js";
@@ -13,9 +13,10 @@ import { logoutOwner } from "./components/OwnerAccount.js";
 import InboxView from "./views/InboxView.js";
 import SettingsView from "./views/SettingsView.js";
 import { state, privateServer, go, open, close, toast, isAttendance, isResolved, unreadCount, isLive, needsLogin,
-  browserCanvasNeedsLogin, dismissDemo, refreshWorkspace } from "./store.js";
+  browserCanvasNeedsLogin, dismissDemo, refreshWorkspace, applyTheme, runToastAction } from "./store.js";
 import { loadSchoolLoginStatus, schoolLoginState } from "./schoolLogin.js";
-import { fmt } from "./utils.js";
+import { revealTheme } from "./motion.js";
+import { fmt, readStorage, writeStorage } from "./utils.js";
 
 const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, grades: GradesView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
 
@@ -75,6 +76,38 @@ export default {
     const systemDark = ref(systemTheme?.matches);
     const isDark = computed(() => state.theme === "dark" || (state.theme === "system" && systemDark.value));
     const onTheme = e => { systemDark.value = e.matches; };
+    function toggleTheme(event) {
+      const next = isDark.value ? "light" : "dark";
+      revealTheme(event?.currentTarget, async () => { state.theme = next; applyTheme(); await nextTick(); });
+    }
+
+    // Sidebar: a highlight that glides to the current page, and a compact icon rail on desktop.
+    const navRef = ref(null);
+    const indicator = reactive({ y: 0, h: 0, ready: false });
+    function placeIndicator() {
+      const item = navRef.value?.querySelector(".nav-item.on");
+      if (!item) { indicator.ready = false; return; }
+      indicator.y = item.offsetTop;
+      indicator.h = item.offsetHeight;
+      // Paint the first position before enabling the glide, so it never slides in from the top.
+      if (!indicator.ready) setTimeout(() => { indicator.ready = true; }, 60);
+    }
+    const collapsed = ref(Boolean(readStorage("polyflow-side-collapsed", false)));
+    const expanding = ref(false);
+    let expandTimer;
+    watch(collapsed, value => {
+      writeStorage("polyflow-side-collapsed", value);
+      nextTick(placeIndicator);
+      clearTimeout(expandTimer);
+      // Labels fade back in only while the rail widens, never on an ordinary page load.
+      expanding.value = !value;
+      if (!value) expandTimer = setTimeout(() => { expanding.value = false; }, 600);
+    });
+    watch(() => [state.route, state.preferences.language], () => nextTick(placeIndicator));
+    let navObserver;
+
+    const scrolled = ref(false);
+    const onScroll = () => { scrolled.value = window.scrollY > 6; };
     async function sync() {
       if (busy.value) return;
       refreshing.value = true;
@@ -91,6 +124,9 @@ export default {
         e.preventDefault(); closeCopilot(); return;
       }
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing && state.toast?.action) {
+        e.preventDefault(); runToastAction(); return;
+      }
       if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !state.overlay)) {
         e.preventDefault(); copilotOpen.value = false; open("search");
       } else if (e.key === "Escape") {
@@ -104,12 +140,20 @@ export default {
       document.addEventListener("keydown", onKey);
       systemTheme?.addEventListener("change", onTheme);
       window.addEventListener("beforeinstallprompt", beforeInstall);
+      window.addEventListener("scroll", onScroll, { passive: true });
       loadSchoolLoginStatus();
+      placeIndicator();
+      if (typeof ResizeObserver === "function" && navRef.value) {
+        navObserver = new ResizeObserver(() => placeIndicator());
+        navObserver.observe(navRef.value);
+      }
     });
     onBeforeUnmount(() => {
       document.removeEventListener("keydown", onKey);
       systemTheme?.removeEventListener("change", onTheme);
       window.removeEventListener("beforeinstallprompt", beforeInstall);
+      window.removeEventListener("scroll", onScroll);
+      navObserver?.disconnect();
     });
     watch(() => state.overlay, o => {
       if (o) copilotOpen.value = false;
@@ -124,40 +168,42 @@ export default {
       try { await logoutOwner(); } catch (error) { toast(error.message); }
     }
     return { state, signOut, privateServer, current, nav, view, initial, syncLine, isDark, isLive, go, open, install, unreadCount, dismissDemo, busy, sync,
-      copilotOpen, closeCopilot, toggleCopilot,
-      toggleTheme: () => { state.theme = isDark.value ? "light" : "dark"; } };
+      copilotOpen, closeCopilot, toggleCopilot, toggleTheme, navRef, indicator, collapsed, expanding, scrolled, runToastAction };
   },
   template: `
     <a class="skip" href="#main" @click.prevent="$el.ownerDocument.getElementById('main')?.focus()">{{ $t('跳到主要内容') }}</a>
-    <div class="shell" :class="{ 'menu-open': state.menuOpen }">
+    <div class="shell" :class="{ 'menu-open': state.menuOpen, 'side-collapsed': collapsed, 'side-expanding': expanding }">
       <aside class="side" :aria-label="$t('工作台侧栏')">
-        <a class="brand" href="#home" @click.prevent="go('home')"><img src="./assets/app-icon.svg" alt="" width="39" height="39" />
-          <span><strong>{{ state.app.name }}</strong><small>{{ state.app.institution && state.app.institution !== 'Your University' ? state.app.institution : $t('智能学习与个人工作台') }}</small></span>
+        <a class="brand" href="#home" :title="collapsed ? state.app.name : null" @click.prevent="go('home')"><img src="./assets/app-icon.svg" alt="" width="39" height="39" />
+          <span class="side-label"><strong>{{ state.app.name }}</strong><small>{{ state.app.institution && state.app.institution !== 'Your University' ? state.app.institution : $t('智能学习与个人工作台') }}</small></span>
         </a>
-        <nav class="side-nav" :aria-label="$t('主导航')">
+        <button class="side-toggle" type="button" :aria-label="$t(collapsed ? '展开侧栏' : '收起侧栏')" :title="$t(collapsed ? '展开侧栏' : '收起侧栏')"
+          @click="collapsed = !collapsed"><Icon name="left" :size="14" /></button>
+        <nav ref="navRef" class="side-nav" :class="{ 'has-indicator': indicator.ready }" :aria-label="$t('主导航')">
           <template v-for="n in nav" :key="n.route">
             <span v-if="n.group" class="rd-side-group">{{ $t(n.group) }}</span>
             <a :href="'#' + n.route" class="nav-item" :class="{ on: state.route === n.route, 'nav-settings': n.route === 'settings' }"
-              :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
-              <Icon :name="n.icon" :size="18" /><span>{{ $t(n.label) }}</span>
+              :aria-current="state.route === n.route ? 'page' : null" :title="collapsed ? $t(n.label) : null" @click.prevent="go(n.route)">
+              <Icon :name="n.icon" :size="18" /><span class="side-label">{{ $t(n.label) }}</span>
               <em v-if="n.count" class="nav-count" :class="{ accent: n.accent }">{{ $t(n.count) }}</em>
               <i class="rd-nav-dot" aria-hidden="true"></i>
             </a>
           </template>
+          <span class="nav-indicator" aria-hidden="true" :style="{ transform: 'translateY(' + indicator.y + 'px)', height: indicator.h + 'px' }"></span>
         </nav>
         <div class="side-foot">
           <div class="sync-card">
-            <div class="sync-card-main"><button class="sync-line" type="button" :class="syncLine.tone" @click="go('settings')">
-              <i></i><span><strong>{{ $t(syncLine.text) }}</strong><small>{{ $t(syncLine.sub) }}</small></span></button>
+            <div class="sync-card-main"><button class="sync-line" type="button" :class="syncLine.tone" :title="collapsed ? $t(syncLine.text) : null" @click="go('settings')">
+              <i></i><span class="side-label"><strong>{{ $t(syncLine.text) }}</strong><small>{{ $t(syncLine.sub) }}</small></span></button>
               <button class="icon-btn" type="button" :aria-label="$t('立即同步')" :title="$t('立即同步')" :disabled="busy" @click="sync"><Icon name="refresh" :size="15" :class="{ spin: busy }" /></button>
             </div>
-            <a v-if="state.app.browserEnabled" class="browser-shortcut" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer"><Icon name="globe" :size="14" />{{ $t('打开服务器 Chrome') }}<Icon name="external" :size="12" /></a>
+            <a v-if="state.app.browserEnabled" class="browser-shortcut" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer" :title="collapsed ? $t('打开服务器 Chrome') : null"><Icon name="globe" :size="14" /><span class="side-label">{{ $t('打开服务器 Chrome') }}</span><Icon name="external" :size="12" /></a>
           </div>
         </div>
       </aside>
       <button class="side-scrim" type="button" :aria-label="$t('关闭菜单')" @click="state.menuOpen = false"></button>
       <div class="main">
-        <header class="top">
+        <header class="top" :class="{ scrolled }">
           <button class="icon-btn only-mobile" type="button" :aria-label="$t('打开菜单')" @click="state.menuOpen = true"><Icon name="menu" /></button>
           <a class="brand only-mobile" href="#home" @click.prevent="go('home')"><img src="./assets/app-icon.svg" alt="" width="27" height="27" /><strong>{{ state.app.name }}</strong></a>
           <div class="breadcrumbs"><span>{{ $t('个人工作台') }}</span><Icon name="chevron" :size="12"/><strong>{{ $t(current.label) }}</strong></div>
@@ -167,8 +213,8 @@ export default {
             <button class="copilot-trigger" type="button" aria-controls="workspace-copilot" :aria-expanded="copilotOpen"
               :aria-label="$t('问问助手')" aria-keyshortcuts="Control+J Meta+J" @click="toggleCopilot"><Icon name="sparkles" :size="16" /><span>{{ $t('问问助手') }}</span></button>
             <div class="locale-switch" role="group" :aria-label="$t('界面语言')"><button v-for="l in ['zh','en']" :key="l" type="button" :lang="l" :aria-pressed="state.preferences.language === l" @click="state.preferences.language = l">{{ l === 'zh' ? '中' : 'EN' }}</button></div>
-            <button class="icon-btn" type="button" :aria-label="$t('同步更新')" :title="$t('同步更新')" :disabled="busy" @click="sync"><Icon name="refresh" :size="17" :class="{spin:busy}" /></button>
-            <button class="icon-btn" type="button" :aria-label="$t(isDark ? '切换到浅色' : '切换到深色')" @click="toggleTheme()"><Icon :name="isDark ? 'sun' : 'moon'" :size="17" /></button>
+            <button class="icon-btn top-sync" type="button" :aria-label="$t('同步更新')" :title="$t('同步更新')" :disabled="busy" @click="sync"><Icon name="refresh" :size="17" :class="{spin:busy}" /></button>
+            <button class="icon-btn theme-btn" type="button" :aria-label="$t(isDark ? '切换到浅色' : '切换到深色')" :title="$t(isDark ? '切换到浅色' : '切换到深色')" @click="toggleTheme($event)"><Icon :name="isDark ? 'sun' : 'moon'" :size="17" /></button>
             <button class="icon-btn bell" type="button" :aria-label="$t('查看重点邮件提醒')" @click="go('inbox')"><Icon name="bell" :size="18" /><i v-if="unreadCount"></i></button>
             <div class="profile">
               <button class="avatar" type="button" :aria-label="$t('个人菜单')" :aria-expanded="state.profileMenu" @click.stop="state.profileMenu = !state.profileMenu">{{ $t(initial) }}</button>
@@ -199,5 +245,11 @@ export default {
       <Icon name="sparkles" :size="18" /><span>{{ $t('问问工作台') }}</span>
     </button>
     <WorkspaceCopilot :visible="copilotOpen" @close="closeCopilot" />
-    <Overlays /><div class="toast-region" aria-live="polite"><div v-if="state.toast" :key="state.toast.key" class="toast">{{ $t(state.toast.message) }}</div></div>`
+    <Overlays /><div class="toast-region" aria-live="polite">
+      <div v-if="state.toast" :key="state.toast.key" class="toast" :class="{ 'toast-success': state.toast.tone === 'success', 'has-action': state.toast.action }">
+        <span v-if="state.toast.tone === 'success'" class="toast-icon" aria-hidden="true"><Icon name="check" :size="13" /></span>
+        <span class="toast-text">{{ $t(state.toast.message) }}</span>
+        <button v-if="state.toast.action" type="button" class="toast-action" aria-keyshortcuts="Meta+Z Control+Z" @click="runToastAction">{{ $t(state.toast.action.label) }}<kbd aria-hidden="true">⌘Z</kbd></button>
+      </div>
+    </div>`
 };

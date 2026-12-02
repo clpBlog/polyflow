@@ -2,28 +2,123 @@
 .dash-page { display: grid; gap: 22px; }
 .dash-page, .dash-columns, .dash-stack, .dash-section, .planner-page, .planner-layout { min-width: 0; }
 .dash-hero {
+  --hero-base: 29, 52, 84;
+  --hero-btn-ink: #1b385e;
   position: relative; isolation: isolate; overflow: hidden; border-radius: 19px;
-  background: #650e25; color: #fff; box-shadow: var(--shadow);
+  color: #fff; box-shadow: 0 14px 36px -14px rgba(15, 23, 42, .32);
+  transition: background .45s ease;
+  background:
+    radial-gradient(38% 95% at 76% 24%, rgba(255, 245, 222, .34), transparent 70%),
+    linear-gradient(115deg, #1b3252 0%, #2a4c78 36%, #5682ad 70%, #9ec4e2 100%);
 }
-.dash-hero::before {
-  content: ""; position: absolute; z-index: -1; inset: 0;
-  background: url("../assets/campus-hero.webp") right center / auto 100% no-repeat;
+/* 🌸 Spring: Sakura / Bauhinia & Cerulean Sky */
+.dash-hero.season-spring {
+  --hero-base: 38, 58, 98;
+  --hero-btn-ink: #273e6b;
+  background:
+    radial-gradient(40% 95% at 76% 24%, rgba(255, 232, 218, .42), transparent 70%),
+    linear-gradient(115deg, #24375e 0%, #375688 36%, #6a8eb8 70%, #e5b2be 100%);
 }
+.dash-hero.season-spring.is-night {
+  --hero-base: 25, 30, 64;
+  --hero-btn-ink: #242b59;
+  background:
+    radial-gradient(36% 85% at 76% 22%, rgba(255, 198, 224, .22), transparent 70%),
+    linear-gradient(115deg, #171c3d 0%, #283163 38%, #4f467d 74%, #7e5c8c 100%);
+}
+/* 🌿 Summer: Azure Cobalt Sky & Turquoise Breeze */
+.dash-hero.season-summer {
+  --hero-base: 16, 54, 96;
+  --hero-btn-ink: #114170;
+  background:
+    radial-gradient(40% 95% at 76% 22%, rgba(255, 248, 210, .38), transparent 70%),
+    linear-gradient(115deg, #0f355e 0%, #17538c 36%, #2b80b5 70%, #68c3e6 100%);
+}
+.dash-hero.season-summer.is-night {
+  --hero-base: 11, 33, 62;
+  --hero-btn-ink: #0f3159;
+  background:
+    radial-gradient(36% 85% at 76% 22%, rgba(164, 235, 255, .18), transparent 70%),
+    linear-gradient(115deg, #0a1f3b 0%, #123660 40%, #1c587c 75%, #287591 100%);
+}
+/* 🍁 Autumn: Golden-Hour Sunset & PolyU Terracotta */
+.dash-hero.season-autumn {
+  --hero-base: 86, 31, 33;
+  --hero-btn-ink: #782622;
+  background:
+    radial-gradient(42% 95% at 75% 24%, rgba(255, 236, 184, .44), transparent 70%),
+    linear-gradient(115deg, #521d20 0%, #822f29 36%, #c25937 70%, #eea15c 100%);
+}
+.dash-hero.season-autumn.is-night {
+  --hero-base: 36, 22, 48;
+  --hero-btn-ink: #4a233d;
+  background:
+    radial-gradient(38% 85% at 75% 24%, rgba(255, 188, 138, .22), transparent 70%),
+    linear-gradient(115deg, #21142d 0%, #42213e 40%, #783641 75%, #ad5842 100%);
+}
+/* ❄️ Winter: Glacier Crystal Day & Starry Aurora Night */
+.dash-hero.season-winter {
+  --hero-base: 28, 51, 84;
+  --hero-btn-ink: #1b385e;
+  background:
+    radial-gradient(40% 95% at 76% 24%, rgba(240, 248, 255, .38), transparent 70%),
+    linear-gradient(115deg, #1a3150 0%, #2c507b 36%, #5884ae 70%, #a5c9e5 100%);
+}
+.dash-hero.season-winter.is-night {
+  --hero-base: 15, 27, 54;
+  --hero-btn-ink: #162b52;
+  background:
+    radial-gradient(38% 85% at 76% 22%, rgba(196, 222, 255, .22), transparent 70%),
+    linear-gradient(115deg, #0e1a34 0%, #1a2f57 40%, #2a4c7d 75%, #416b9c 100%);
+}
+/* Keeps the greeting legible while letting the 2.5D PolyU campus shine clearly on the right. */
 .dash-hero::after {
-  content: ""; position: absolute; z-index: -1; inset: 0;
-  background: linear-gradient(90deg,#741a31 4%,#741a31 25%,rgba(116,26,49,.9) 40%,rgba(116,26,49,.55) 58%,rgba(116,26,49,0) 75%);
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(var(--hero-base),.94) 0%, rgba(var(--hero-base),.76) 30%, rgba(var(--hero-base),.18) 50%, rgba(var(--hero-base),0) 64%);
 }
-.dash-hero-content { position: relative; max-width: 67%; padding: 28px 34px 30px; }
-.dash-date { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #ffffff34; border-radius: 99px; padding: 3px 11px; background: #ffffff0d; color: #fff3f4; font-size: 12px; font-weight: 550; }
-.dash-hero h1 { font: 680 clamp(29px,3vw,41px)/1.18 var(--display); letter-spacing: -.045em; margin: 15px 0 8px; overflow-wrap: anywhere; color: #fff; }
-.dash-hero p { color: #ffebee; font-size: 13px; line-height: 1.75; }
+.hero-campus-controls {
+  position: absolute; top: 14px; right: 16px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 5px 4px 10px;
+  border-radius: 999px; background: rgba(12, 20, 38, .34); border: 1px solid rgba(255, 255, 255, .24);
+  backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .35);
+}
+.hero-campus-badge {
+  font-size: 11px; font-weight: 620; color: rgba(255, 255, 255, .92); letter-spacing: -.01em;
+  padding-right: 4px; border-right: 1px solid rgba(255, 255, 255, .18); white-space: nowrap;
+}
+.hero-season-pills { display: inline-flex; align-items: center; gap: 2px; }
+.hero-season-btn {
+  display: inline-flex; align-items: center; gap: 3px; height: 25px; padding: 0 8px;
+  border-radius: 999px; font-size: 11.5px; font-weight: 640; color: rgba(255, 255, 255, .86);
+  transition: background .2s ease, color .2s ease, transform .16s cubic-bezier(.16,1,.3,1);
+}
+.hero-season-btn i { font-style: normal; font-size: 12px; line-height: 1; }
+.hero-season-btn:hover { background: rgba(255, 255, 255, .15); color: #fff; }
+.hero-season-btn:active { transform: scale(.95); }
+.hero-season-btn[aria-pressed="true"] {
+  background: rgba(255, 255, 255, .95); color: #142238;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .22);
+}
+.hero-time-btn {
+  height: 25px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  color: rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .11);
+  border: 1px solid rgba(255, 255, 255, .18); white-space: nowrap;
+  transition: background .18s ease, transform .16s ease;
+}
+.hero-time-btn:hover { background: rgba(255, 255, 255, .22); color: #fff; }
+.hero-time-btn:active { transform: scale(.95); }
+.dash-hero-content { position: relative; z-index: 2; max-width: 58%; padding: 28px 34px 30px; }
+.dash-date { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #ffffff38; border-radius: 99px; padding: 3px 11px; background: #ffffff14; color: #f8fbff; font-size: 12px; font-weight: 550; backdrop-filter: blur(6px); }
+.dash-hero h1 { font: 680 clamp(29px,3vw,41px)/1.18 var(--display); letter-spacing: -.045em; margin: 15px 0 8px; overflow-wrap: anywhere; color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.18); }
+.dash-hero p { color: rgba(248, 250, 255, .92); font-size: 13px; line-height: 1.75; }
 .dash-hero p b { color: #fff; font-weight: 700; }
 .dash-hero-actions,.dash-feature-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-top: 16px; }
 .dash-hero-actions button { border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 35px; padding: 7px 13px; font-size: 12px; font-weight: 620; }
-.hero-action-main { background: #fff; color: #782036; }
-.hero-action-main:hover { background: #ffe7ea; }
-.hero-action-sub { border: 1px solid #ffffff54; background: #ffffff0c; color: #fff; }
-.hero-action-sub:hover { background: #ffffff22; }
+.hero-action-main { background: #fff; color: var(--hero-btn-ink); }
+.hero-action-main:hover { background: #f1f5fb; }
+.hero-action-sub { border: 1px solid #ffffff54; background: #ffffff14; color: #fff; backdrop-filter: blur(6px); }
+.hero-action-sub:hover { background: #ffffff26; }
 .dash-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; perspective: 1100px; overflow: visible; }
 .dash-metric,.dash-panel,.dash-courses article { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); }
 .dash-metric {
@@ -113,7 +208,10 @@
 .dash-countdown { color: var(--ink-3); background: var(--surface-3); }
 .dash-countdown.soon { color: var(--warn); background: var(--warn-soft); }
 .dash-countdown.late { color: var(--danger); background: var(--danger-soft); }
-.dash-feature { background: color-mix(in srgb,var(--course) 4%,var(--surface)); border: 1px solid color-mix(in srgb,var(--course) 17%,var(--line)); border-top: 3px solid var(--course); border-radius: 12px; padding: 17px 19px; }
+.dash-feature { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 13px; padding: 17px 19px; }
+/* The course shows only as the tag's dot, so the card never mixes course hues with the brand red. */
+.dash-feature .dash-course-tag { color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); }
+.dash-feature .btn:not(.primary) { background: var(--surface); }
 .focus-tags { display: flex; align-items: center; gap: 7px; }
 .dash-course-tag { color: color-mix(in srgb,var(--course) 66%,var(--ink)); background: color-mix(in srgb,var(--course) 9%,var(--surface)); max-width: 100%; overflow-wrap: anywhere; }
 .dash-course-tag i,.dash-upcoming i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--course); flex: none; }
@@ -125,16 +223,16 @@
 .dash-feature-actions .btn,.work-form-actions .btn,.planner-add .btn { min-height: 34px; padding: 6px 12px; font-size: 12px; }
 .dash-upcoming { margin-top: 15px; }
 .dash-upcoming h3 { font-size: 12px; font-weight: 600; color: var(--ink-3); }
-.dash-upcoming button { display: grid; align-items: center; gap: 9px; width: 100%; grid-template-columns: auto minmax(0,1fr) auto auto; border-bottom: 1px solid var(--line-2); padding: 10px 0; }
-.dash-upcoming button:last-child { border: 0; padding-bottom: 0; }
-.dash-upcoming button span,.dash-mail-list strong,.dash-mail-list small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.dash-upcoming button span { font-size: 13px; font-weight: 560; }
-.dash-upcoming time,.dash-upcoming .icon,.dash-mail-list time { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.dash-upcoming button:hover span,.dash-agenda button:hover strong,.dash-mail-list button:hover strong,.planner-entry-link:hover,.dash-course-heading a:hover { color: var(--red); }
+.dash-upcoming > button { display: grid; align-items: center; gap: 9px; width: 100%; grid-template-columns: auto minmax(0,1fr) auto auto; border-bottom: 1px solid var(--line-2); padding: 10px 0; }
+.dash-upcoming > button:last-child { border: 0; padding-bottom: 0; }
+.dash-upcoming > button span,.dash-mail-list strong,.dash-mail-list small { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dash-upcoming > button span { font-size: 13px; font-weight: 560; }
+.dash-upcoming time,.dash-upcoming > button .icon,.dash-mail-list time { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dash-upcoming > button:hover span,.dash-agenda button:hover strong,.dash-mail-list button:hover strong,.planner-entry-link:hover,.dash-course-heading a:hover { color: var(--red); }
 .dash-agenda { display: grid; }
 .dash-agenda-row { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 0 0 16px; min-width: 0; }
-.dash-agenda-row:last-child { padding-bottom: 0; }
-.dash-agenda-row:not(:last-child)::before { position: absolute; content: ""; width: 1px; left: 56px; top: 11px; bottom: -5px; background: var(--line); }
+.dash-agenda-row:last-of-type { padding-bottom: 0; }
+.dash-agenda-row:not(:last-of-type)::before { position: absolute; content: ""; width: 1px; left: 56px; top: 11px; bottom: -5px; background: var(--line); }
 .dash-agenda-main, .dash-agenda > button { min-width: 0; flex: 1; position: relative; display: grid; grid-template-columns: 42px 7px minmax(0,1fr); gap: 11px; align-items: start; text-align: left; }
 .dash-agenda > button { padding: 0 0 17px; }
 .dash-agenda > button:last-child { padding-bottom: 0; }
@@ -425,11 +523,13 @@
 }
 @media (max-width: 760px) {
   .dash-page { gap: 15px; }
-  .dash-hero { border-radius: 14px; }
-  .dash-hero-content { max-width: 78%; padding: 21px 20px; }
+  .dash-hero { border-radius: 14px; display: flex; flex-direction: column; }
+  .hero-campus-controls { position: relative; top: auto; right: auto; align-self: flex-start; margin: 14px 16px -6px; max-width: calc(100% - 32px); flex-wrap: wrap; }
+  .hero-campus-badge { display: none; }
+  .dash-hero-content { max-width: 82%; padding: 18px 20px 21px; }
   .dash-hero h1 { font-size: 30px; }
   .dash-hero p { font-size: 12px; }
-  .dash-hero::before { background-position: right center; }
+  .dash-hero::after { background: linear-gradient(100deg, rgba(var(--hero-base),.93) 0%, rgba(var(--hero-base),.8) 46%, rgba(var(--hero-base),.28) 78%, rgba(var(--hero-base),.1) 100%); }
   .dash-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .dash-metric { padding: 13px 15px; }
   .dash-metric > strong { font-size: 27px; margin: 8px 0 4px; }
@@ -439,15 +539,14 @@
   .work-options { grid-template-columns: minmax(105px,1fr) minmax(64px,.7fr) minmax(90px,1.3fr); }
   .work-course { grid-column: auto; }
   .work-tasks { scroll-margin-top: 70px; }
-  .dash-upcoming button,.dash-text-link,.hero-action-main,.hero-action-sub { min-height: 36px; }
+  .dash-upcoming > button,.dash-text-link,.hero-action-main,.hero-action-sub { min-height: 36px; }
   .planner-page .page-head { flex-wrap: wrap; }
   .planner-zone { font-size: 11px; }
   .planner-cell { min-height: 61px; }
 }
 @media (max-width: 530px) {
   .dash-hero-content { max-width: 100%; padding: 18px; }
-  .dash-hero::before { background-position: right center; }
-  .dash-hero::after { background: linear-gradient(90deg,#66132a 6%,rgba(102,19,42,.97) 29%,rgba(102,19,42,.88) 50%,rgba(102,19,42,.48) 77%,rgba(102,19,42,.2) 100%); }
+  .dash-hero::after { background: linear-gradient(100deg, rgba(var(--hero-base),.95) 0%, rgba(var(--hero-base),.88) 40%, rgba(var(--hero-base),.45) 74%, rgba(var(--hero-base),.18) 100%); }
   .dash-hero h1 { max-width: 95%; font-size: 28px; margin: 12px 0 7px; }
   .dash-hero p { max-width: 90%; }
   .dash-hero-actions { margin-top: 12px; }
@@ -460,8 +559,8 @@
   .dash-panel-head { margin-bottom: 12px; }
   .dash-panel-head h2 { font-size: 16px; }
   .dash-feature { padding: 13px; }
-  .dash-upcoming button { gap: 7px; }
-  .dash-upcoming button time { max-width: 84px; text-align:right; }
+  .dash-upcoming > button { gap: 7px; }
+  .dash-upcoming > button time { max-width: 84px; text-align:right; }
   .work-options { grid-template-columns: minmax(0,1.2fr) minmax(0,.9fr); }
   .work-course { grid-column: 1 / -1; }
   .work-options label :is(input,select),.work-title-input input,.planner-add input { font-size: 16px; min-height: 37px; }

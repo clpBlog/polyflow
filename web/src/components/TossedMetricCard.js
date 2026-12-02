@@ -125,7 +125,9 @@ export default {
     heading: { type: String, required: true },
     value: { type: [String, Number], required: true },
     unit: { type: String, default: "" },
-    foot: { type: String, default: "" }
+    foot: { type: String, default: "" },
+    progress: { type: Number, default: null },
+    progressLabel: { type: String, default: "" }
   },
   emits: ["select"],
   setup(props, { emit }) {
@@ -477,7 +479,10 @@ export default {
         </span>
         <span class="rd-corner-pill" aria-hidden="true">↗</span>
       </span>
-      <strong>{{ value }}<small v-if="unit">{{ unit }}</small></strong>
+      <strong><span v-count-up="value"></span><small v-if="unit">{{ unit }}</small></strong>
+      <span v-if="progress !== null" class="metric-meter" :title="progressLabel || null" aria-hidden="true">
+        <i :style="{ transform: 'scaleX(' + Math.max(0, Math.min(1, progress)) + ')' }"></i>
+      </span>
       <span class="metric-foot"><i class="rd-foot-dot" aria-hidden="true"></i><span>{{ foot }}</span></span>
     </button>
   `

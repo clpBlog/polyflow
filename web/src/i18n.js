@@ -19,6 +19,7 @@ const formats = [
   [/^打开 (.+) 的 Canvas 主页$/, "Open {1} in Canvas"], [/^查看 (.+) 的日历$/, "View calendar for $1"],
   [/^查看 (.+) 的全部安排$/, "View agenda for $1"], [/^(.+)，(\d+) 项安排$/, "$1, $2 events"],
   [/^完成 (.+)$/, "Complete {1}"], [/^重新打开 (.+)$/, "Reopen {1}"],
+  [/^已将“(.+)”标记为完成$/, "Marked “{1}” as done"], [/^已重新打开“(.+)”$/, "Reopened “{1}”"],
   [/^收藏：(.+)$/, "Bookmark {1}"], [/^取消收藏：(.+)$/, "Remove bookmark: {1}"], [/^打开资料：(.+)$/, "Open {1}"],
   [/^有 (\d+) 门课程的作业列表未能完整读取。$/, "Assignment lists were incomplete for $1 courses."],
   [/^有 (\d+) 门课程的资料未能完整读取。$/, "Materials were incomplete for $1 courses."],

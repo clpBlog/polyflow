@@ -31,7 +31,7 @@ server.mjs index.html app.js styles.css sw.js manifest.webmanifest
 assets/app-icon.svg
 bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/material_reader.py bridge/canvas_saml_login.py
 web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png
-web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css
+web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css web/styles/polish.css
 server/owner-login.html
 web/index.html web/manifest.webmanifest web/styles/app.css web/sw.js web/src/main.js
 web/vendor/VUE-LICENSE web/vendor/vue.esm-browser.prod.js
@@ -151,7 +151,8 @@ def smoke_test(app, node):
         if status != 200 or b"<form" not in body:
             raise RuntimeError("Unpacked server did not return its sign-in form")
         for path in ("/src/main.js", "/vendor/vue.esm-browser.prod.js", "/assets/icon-192.png",
-                     "/src/views/MailReaderView.js", "/src/views/GradesView.js", "/src/components/MaterialReaderModal.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/src/gradebook.js", "/styles/grades.css", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css"):
+                     "/src/views/MailReaderView.js", "/src/views/GradesView.js", "/src/components/MaterialReaderModal.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/src/gradebook.js", "/styles/grades.css", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css",
+                     "/styles/polish.css", "/src/motion.js", "/src/components/LiveWidgets.js", "/src/components/HeroScene.js"):
             if get(path, True)[0] != 200:
                 raise RuntimeError(f"Unpacked workspace is missing {path}")
     finally:

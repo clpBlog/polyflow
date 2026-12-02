@@ -11,5 +11,6 @@ __pycache__/
 *.log
 *.bundle
 coverage/
+.claude/
 /docs/polyflow-intro.mp4
 /docs/polyflow-intro.html

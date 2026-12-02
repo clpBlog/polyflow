@@ -5,6 +5,7 @@ import { enablePersonalScheduleSync, refreshPersonalSchedule } from "./personalS
 import { createWorkspaceSync, preferenceDefaults } from "./workspaceState.js";
 import { demoAssignments, demoMaterials, demoMails, demoEvents } from "./demo.js";
 import { api, daysUntil, readStorage, writeStorage, dayKey, fmt } from "./utils.js";
+import { celebrate } from "./motion.js";
 
 const ROUTES = ["home", "assignments", "materials", "calendar", "grades", "mail-reader", "inbox", "settings"];
 const DEMO_COUNTS = { courses: 5, assignments: 7, materials: 7 };
@@ -141,10 +142,17 @@ export function go(route, params = {}) {
 
 // ---------- ui ----------
 let toastTimer;
-export function toast(message) {
+/** Shows a short notice. `tone: "success"` adds a check mark; `action: { label, run }` adds one button such as Undo. */
+export function toast(message, { tone = "", action = null } = {}) {
   clearTimeout(toastTimer);
-  state.toast = { message, key: Date.now() };
-  toastTimer = setTimeout(() => (state.toast = null), 3000);
+  state.toast = { message, key: Date.now(), tone, action };
+  toastTimer = setTimeout(() => (state.toast = null), action ? 5200 : 3000);
+}
+export function runToastAction() {
+  const action = state.toast?.action;
+  clearTimeout(toastTimer);
+  state.toast = null;
+  action?.run();
 }
 export function open(type, id) {
   state.profileMenu = false;
@@ -163,7 +171,10 @@ export function toggleComplete(id) {
   } else {
     if (state.app.workspaceStateSync && state.completed.size >= 2000) return toast("已保存 2000 项完成记录，可先移除旧记录。");
     state.completed.add(id);
-    toast(`已将“${a?.title || "任务"}”标记为完成`);
+    celebrate();
+    toast(`已将“${a?.title || "任务"}”标记为完成`, {
+      tone: "success", action: { label: "撤销", run: () => state.completed.has(id) && toggleComplete(id) }
+    });
   }
   workspace.changed("completed", id, state.completed.has(id));
 }

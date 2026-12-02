@@ -2,6 +2,7 @@ import { createApp } from "vue";
 import App from "./App.js";
 import { state, privateServer, initRouter, applyTheme, loadStatus, syncCanvas, syncOutlook, needsLogin, outlookNeedsLogin, toast } from "./store.js";
 import { initializeLanguage } from "./i18n.js";
+import { installMotion } from "./motion.js";
 import { enablePersonalTaskSync, personalTasks } from "./personalTasks.js";
 
 if (location.protocol === "file:") location.replace(`http://127.0.0.1:4173/${location.hash}`);
@@ -11,6 +12,7 @@ initRouter();
 if (privateServer) enablePersonalTaskSync(true);
 const app = createApp(App);
 initializeLanguage(app, state, personalTasks);
+installMotion(app);
 app.mount("#app");
 loadStatus().then(() => {
   if (!privateServer || state.route !== "settings") return;
