@@ -4,6 +4,24 @@
 
 PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365. Start the local demo with Node.js, or run a private workspace that you can open on your phone and computer.
 
+## 我该用哪个版本？
+
+| 你想怎么用 | 选哪个项目 | 手机和电脑如何共用数据 |
+|---|---|---|
+| 在 Windows、macOS 或 Android 上安装应用，不用搭服务器 | [PolyFlow Apps 学生版](https://github.com/clpBlog/PolyFlow-Apps) · [新手教程](https://github.com/clpBlog/PolyFlow-Apps/blob/main/docs/start-here.md) | 数据保存在各自的设备上。手机和电脑连同一私人局域网后，扫码配对即可同步个人日程和待办，也可选择同步课件笔记、自测进度等学习记录。 |
+| 自己部署和维护工作台，出门也能用浏览器访问 | **PolyFlow 自部署版（本仓库）** | 手机和电脑登录自己部署的同一个 HTTPS 网址，共用待办、收藏和助手对话等数据。 |
+
+两个项目的数据彼此独立。学生版无需连接本仓库部署的服务。iPhone 用户目前需要在 Mac 上用 Xcode 签名安装学生版，也可以用 Safari 访问自己部署的工作台。
+
+[下载学生版 1.4.0 预发布包](https://github.com/clpBlog/PolyFlow-Apps/releases/tag/v1.4.0)。学生版目前适配理大 Canvas，iPhone 尚未真机验证。
+
+**懂代码、愿意维护服务器的同学，建议优先使用本仓库的私服版。** 两端可访问同一份工作台，请定期备份服务器并检查能否恢复。
+
+> [!WARNING]
+> **卸载学生版、清除应用数据或换机前，请先备份。** 学生版没有云端备份。手机删除应用或清除数据后，只存在这台设备上的笔记、日程、待办和作答可能永久丢失。重新登录学校账号无法找回这些个人记录。电脑卸载后可能仍留有数据，不能依赖它来恢复。**局域网同步不能代替备份。**
+>
+> [卸载或换机前怎么备份](https://github.com/clpBlog/PolyFlow-Apps/blob/main/docs/start-here.md#卸载或换机前怎么备份)
+
 ## 65 秒认识 PolyFlow
 
 https://github.com/user-attachments/assets/e6bf8237-ac10-4051-a05c-e451177a8ac9
