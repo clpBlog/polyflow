@@ -14,7 +14,47 @@ import { readCanvasFeed, readFlaggedMail } from "../../server/browser-visible.mj
 const canvasReaderPath = resolve(dirname(process.argv[1]), "../../server/browser-canvas.mjs");
 const canvasMaterialPath = resolve(dirname(process.argv[1]), "../../server/browser-canvas-material.mjs");
 const mailReaderPath = resolve(dirname(process.argv[1]), "../../server/browser-mail-reader.mjs");
-const mailReaderRoutes = new Set(["/outlook/scan", "/outlook/current", "/outlook/locate"]);
+const mailReaderRoutes = new Set(["/outlook/scan", "/outlook/crawl", "/outlook/current", "/outlook/locate", "/outlook/detail"]);
+const owaAuthStore = globalThis.__polyflowOwaAuth || (globalThis.__polyflowOwaAuth = new Map());
+const owaWatchedPages = new WeakSet();
+const owaHeaderNames = ["authorization", "x-anchormailbox", "x-owa-sessionid", "x-owa-hosted-ux", "x-routingparameter-sessionkey"];
+const owaHosts = new Set(["https://outlook.office.com", "https://outlook.office365.com", "https://outlook.live.com", "https://outlook.cloud.microsoft"]);
+
+function watchPageOwaAuth(page) {
+  if (!page || typeof page.on !== "function" || owaWatchedPages.has(page)) return;
+  owaWatchedPages.add(page);
+  page.on("request", (req) => {
+    try {
+      const rawUrl = req.url();
+      if (!rawUrl.includes("/owa/") && !rawUrl.includes("startupdata")) return;
+      const parsed = new URL(rawUrl);
+      if (!owaHosts.has(parsed.origin)) return;
+      const incoming = req.headers() || {};
+      const token = incoming.authorization || "";
+      if (!/^bearer\s+\S+/i.test(token)) return;
+      const headers = {};
+      for (const name of owaHeaderNames) {
+        if (typeof incoming[name] === "string" && incoming[name]) headers[name] = incoming[name];
+      }
+      owaAuthStore.set(parsed.origin, { headers, updatedAt: Date.now() });
+    } catch {}
+  });
+}
+
+async function watchBrowserOwaAuth(browser) {
+  if (!browser || typeof browser.pages !== "function") return;
+  try {
+    for (const page of await browser.pages()) watchPageOwaAuth(page);
+  } catch {}
+  if (typeof browser.on === "function") {
+    browser.on("targetcreated", async (target) => {
+      try {
+        const page = await target.page();
+        if (page) watchPageOwaAuth(page);
+      } catch {}
+    });
+  }
+}
 
 const socketPath = process.env.POLYFLOW_BROWSER_SOCKET || "/run/polyflow-browser/control.sock";
 const outlook = "https://outlook.office.com/mail/";
@@ -35,7 +75,7 @@ function json(res, status, body) {
 }
 
 function createControl(canvasOrigin) {
-  return http.createServer({ requestTimeout: 45000, headersTimeout: 5000 }, async (req, res) => {
+  return http.createServer({ requestTimeout: 130000, headersTimeout: 5000 }, async (req, res) => {
     const mailReader = req.method === "POST" && mailReaderRoutes.has(req.url);
     const canvasMaterial = req.method === "POST" && req.url === "/canvas/material";
     if (req.headers["transfer-encoding"] || (!(mailReader || canvasMaterial) && Number(req.headers["content-length"] || 0) !== 0)) {
@@ -216,7 +256,7 @@ async function main() {
         defaultViewport: null,
         pipe: true,
         timeout: 30000,
-        protocolTimeout: 20000,
+        protocolTimeout: 95000,
         dumpio: false,
         handleSIGINT: false,
         handleSIGTERM: false,
@@ -228,6 +268,7 @@ async function main() {
       });
       if (stopping) { await browser.close(); return; }
       chrome = browser;
+      watchBrowserOwaAuth(browser).catch(() => {});
       // Let Chrome restore its own tabs/session; seed only missing services.
       openMissingTabs(browser, campus, schoolLogin).catch(() => {});
       browser.once("disconnected", () => {

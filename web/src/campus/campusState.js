@@ -1,5 +1,8 @@
 // Season and time-of-day preferences for the 3D campus (kept across visits).
 import { computed, ref } from "vue";
+import { seasonOf } from "./campusModel.js";
+
+export { seasonOf };
 
 const SEASON_KEY = "polyflow.campusSeason";
 const TIME_KEY = "polyflow.campusTimeMode";
@@ -8,25 +11,22 @@ const SEASON_IDS = ["spring", "summer", "autumn", "winter"];
 const TIME_MODES = ["auto", "day", "night"];
 
 export const SEASONS = [
-  { id: "spring", icon: "🌸", label: "春", title: "春日：木棉与紫荆花开" },
+  { id: "spring", icon: "🌸", label: "春", title: "春日：木棉与紫荆花开", weather: { rain: "下雨" } },
   { id: "summer", icon: "🌿", label: "夏", title: "盛夏：浓荫与凤凰木", weather: { rain: "盛夏：一场骤雨" } },
-  { id: "autumn", icon: "🍁", label: "秋", title: "秋日：金黄树冠" },
-  { id: "winter", icon: "❄️", label: "冬", title: "冬日：低角度暖阳", weather: { snow: "冬日：校园飘雪" } }
+  { id: "autumn", icon: "🍁", label: "秋", title: "秋日：金黄树冠", weather: { rain: "下雨" } },
+  { id: "winter", icon: "❄️", label: "冬", title: "冬日：低角度暖阳", weather: { rain: "下雨", snow: "冬日：校园飘雪" } }
 ];
 
-// Spring always has petals and autumn falling leaves; winter and summer can change the weather.
+const clear = { id: "clear", icon: "☀️", label: "晴天" };
+const rain = { id: "rain", icon: "🌧️", label: "下雨" };
+const snow = { id: "snow", icon: "🌨️", label: "下雪" };
+// The first option preserves each season's weather for visitors without a saved preference.
 export const WEATHER = {
-  winter: [{ id: "snow", icon: "🌨️", label: "下雪" }, { id: "clear", icon: "☀️", label: "晴天" }],
-  summer: [{ id: "rain", icon: "🌧️", label: "下雨" }, { id: "clear", icon: "☀️", label: "晴天" }]
+  spring: [clear, rain],
+  summer: [rain, clear],
+  autumn: [clear, rain],
+  winter: [snow, clear, rain]
 };
-
-export function seasonOf(date = new Date()) {
-  const month = new Date(date).getMonth() + 1;
-  if (month >= 3 && month <= 5) return "spring";
-  if (month >= 6 && month <= 8) return "summer";
-  if (month >= 9 && month <= 11) return "autumn";
-  return "winter";
-}
 
 function stored(key, allowed, fallback) {
   try {
@@ -55,15 +55,20 @@ function storedWeather() {
 
 export const campusWeather = ref(storedWeather());
 
-/** The weather showing now: snow/rain/clear in winter and summer, otherwise the season's own. */
 export const campusWeatherNow = computed(() => campusWeather.value[campusSeason.value] || "clear");
+
+export function setCampusWeather(id) {
+  const season = campusSeason.value;
+  if (!WEATHER[season]?.some(option => option.id === id) || campusWeather.value[season] === id) return;
+  campusWeather.value = { ...campusWeather.value, [season]: id };
+  store(WEATHER_KEY, JSON.stringify(campusWeather.value));
+}
 
 export function toggleCampusWeather() {
   const options = WEATHER[campusSeason.value];
   if (!options) return;
-  const index = options.findIndex((option) => option.id === campusWeatherNow.value);
-  campusWeather.value = { ...campusWeather.value, [campusSeason.value]: options[(index + 1) % options.length].id };
-  store(WEATHER_KEY, JSON.stringify(campusWeather.value));
+  const index = options.findIndex(option => option.id === campusWeatherNow.value);
+  setCampusWeather(options[(index + 1) % options.length].id);
 }
 
 export function setCampusSeason(id) {
@@ -72,8 +77,12 @@ export function setCampusSeason(id) {
   store(SEASON_KEY, id);
 }
 
+export function setCampusTimeMode(id) {
+  if (!TIME_MODES.includes(id)) return;
+  campusTimeMode.value = id;
+  store(TIME_KEY, id);
+}
+
 export function cycleCampusTimeMode() {
-  const next = TIME_MODES[(TIME_MODES.indexOf(campusTimeMode.value) + 1) % TIME_MODES.length];
-  campusTimeMode.value = next;
-  store(TIME_KEY, next);
+  setCampusTimeMode(TIME_MODES[(TIME_MODES.indexOf(campusTimeMode.value) + 1) % TIME_MODES.length]);
 }

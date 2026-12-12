@@ -1,38 +1,52 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue";
+import DesktopConnections from "./components/DesktopConnections.js";
 import Icon from "./components/Icon.js";
 import WorkspaceCopilot from "./components/WorkspaceCopilot.js";
 import FocusTimerCapsule from "./components/FocusTimerCapsule.js";
 import Overlays from "./components/Overlays.js";
 import HomeView from "./views/HomeView.js";
+import CampusView from "./views/CampusView.js";
 import AssignmentsView from "./views/AssignmentsView.js";
 import MaterialsView from "./views/MaterialsView.js";
 import CalendarView from "./views/CalendarView.js";
 import GradesView from "./views/GradesView.js";
 import MailReaderView from "./views/MailReaderView.js";
 import { logoutOwner } from "./components/OwnerAccount.js";
-import InboxView from "./views/InboxView.js";
 import SettingsView from "./views/SettingsView.js";
-import { state, privateServer, go, open, close, toast, isAttendance, isResolved, unreadCount, isLive, needsLogin,
+import { state, privateServer, desktop, go, open, close, toast, isAttendance, isResolved, priorityUnreadCount, showPriorityMail, isLive, needsLogin,
   browserCanvasNeedsLogin, dismissDemo, refreshWorkspace, applyTheme, runToastAction } from "./store.js";
 import { loadSchoolLoginStatus, schoolLoginState } from "./schoolLogin.js";
 import { revealTheme } from "./motion.js";
 import { fmt, readStorage, writeStorage } from "./utils.js";
 
-const views = { home: HomeView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, grades: GradesView, "mail-reader": MailReaderView, inbox: InboxView, settings: SettingsView };
+const views = { home: HomeView, campus: CampusView, assignments: AssignmentsView, materials: MaterialsView, calendar: CalendarView, grades: GradesView, "mail-reader": MailReaderView, settings: SettingsView };
 
 export default {
-  components: { Icon, Overlays, WorkspaceCopilot, FocusTimerCapsule },
+  components: { Icon, Overlays, WorkspaceCopilot, FocusTimerCapsule, DesktopConnections },
   setup() {
+    const showWelcome = ref(desktop && !readStorage("polyflow-desktop-ready", false));
+    function finishWelcome(route = "home") {
+      showWelcome.value = false;
+      writeStorage("polyflow-desktop-ready", true);
+      go(route);
+    }
+    watch(isLive, connected => {
+      if (connected && showWelcome.value) finishWelcome();
+    });
+    const shortcut = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || "") ? "⌘" : "Ctrl";
     const nav = computed(() => [
       { route: "home", label: "今日概览", short: "今日", icon: "grid", group: "学习核心" },
       { route: "assignments", label: "作业与测验", short: "作业", icon: "task", count: state.assignments.filter(a => !isAttendance(a) && !isResolved(a)).length },
       { route: "materials", label: "课程资料", short: "资料", icon: "folder", count: state.materials.length },
       { route: "calendar", label: "日程日历", short: "日历", icon: "calendar", group: "规划与算分" },
       { route: "grades", label: "成绩与算分", short: "算分", icon: "graduation", count: state.courses.length || undefined },
-      { route: "mail-reader", label: "邮件轻读", short: "轻读", icon: "sparkles", group: "邮件与连接" },
-      { route: "inbox", label: "重点邮件", short: "邮件", icon: "mail", count: unreadCount.value, accent: true },
-      { route: "settings", label: "连接与设置", short: "设置", icon: "sliders" }
+      { route: "mail-reader", label: "邮件轻读", short: "邮件轻读", icon: "mail", group: "邮件与连接",
+        count: priorityUnreadCount.value, countLabel: priorityUnreadCount.value ? priorityUnreadCount.value + " 封重点邮件未读" : "", accent: true },
+      { route: "settings", label: "连接与设置", short: "设置", icon: "sliders" },
+      { route: "campus", label: "理大校园", short: "校园", icon: "pin" }
     ]);
+    const mobileNav = computed(() => ["home", "campus", "assignments", "materials", "mail-reader"]
+      .map(route => nav.value.find(item => item.route === route)));
     const view = computed(() => views[state.route] || HomeView);
     const current = computed(() => nav.value.find(n => n.route === state.route) || nav.value[0]);
     const copilotOpen = ref(false);
@@ -69,7 +83,7 @@ export default {
       const stamp = state.canvasSync.lastSync;
       if (stamp) return { tone: state.canvasSync.warning ? "warn" : "ok", text: state.canvasSync.warning ? "Canvas 部分同步" : "Canvas 已同步",
         sub: fmt.time.format(new Date(stamp)) + " 同步 · " + state.courses.length + " 门课" };
-      return privateServer ? { tone: "ok", text: "个人服务器在线", sub: "查看连接与设置" }
+      return privateServer ? { tone: "ok", text: desktop ? "本机工作台" : "个人服务器在线", sub: "查看连接与设置" }
         : { tone: "", text: isLive.value ? "Canvas 已连接" : "演示工作台", sub: isLive.value ? "等待首次同步" : "连接账号以同步" };
     });
     const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -86,7 +100,7 @@ export default {
     const indicator = reactive({ y: 0, h: 0, ready: false });
     function placeIndicator() {
       const item = navRef.value?.querySelector(".nav-item.on");
-      if (!item) { indicator.ready = false; return; }
+      if (!item?.offsetHeight) { indicator.ready = false; return; }
       indicator.y = item.offsetTop;
       indicator.h = item.offsetHeight;
       // Paint the first position before enabling the glide, so it never slides in from the top.
@@ -114,7 +128,7 @@ export default {
       try { await refreshWorkspace(); } finally { refreshing.value = false; }
     }
     function onKey(e) {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (showWelcome.value || e.defaultPrevented || e.isComposing) return;
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
         if (!e.repeat) toggleCopilot();
@@ -141,13 +155,16 @@ export default {
       systemTheme?.addEventListener("change", onTheme);
       window.addEventListener("beforeinstallprompt", beforeInstall);
       window.addEventListener("scroll", onScroll, { passive: true });
-      loadSchoolLoginStatus();
-      placeIndicator();
-      if (typeof ResizeObserver === "function" && navRef.value) {
-        navObserver = new ResizeObserver(() => placeIndicator());
-        navObserver.observe(navRef.value);
-      }
+      if (!desktop) loadSchoolLoginStatus();
     });
+    watch(navRef, element => {
+      navObserver?.disconnect();
+      placeIndicator();
+      if (typeof ResizeObserver === "function" && element) {
+        navObserver = new ResizeObserver(() => placeIndicator());
+        navObserver.observe(element);
+      }
+    }, { flush: "post" });
     onBeforeUnmount(() => {
       document.removeEventListener("keydown", onKey);
       systemTheme?.removeEventListener("change", onTheme);
@@ -167,10 +184,12 @@ export default {
     async function signOut() {
       try { await logoutOwner(); } catch (error) { toast(error.message); }
     }
-    return { state, signOut, privateServer, current, nav, view, initial, syncLine, isDark, isLive, go, open, install, unreadCount, dismissDemo, busy, sync,
+    return { state, desktop, showWelcome, finishWelcome, browserCanvasNeedsLogin, shortcut, signOut, privateServer, current, nav, mobileNav, view, initial, syncLine, isDark, isLive, go, open, install, priorityUnreadCount, showPriorityMail, dismissDemo, busy, sync,
       copilotOpen, closeCopilot, toggleCopilot, toggleTheme, navRef, indicator, collapsed, expanding, scrolled, runToastAction };
   },
   template: `
+    <DesktopConnections v-if="showWelcome" welcome @finish="finishWelcome" />
+    <template v-else>
     <a class="skip" href="#main" @click.prevent="$el.ownerDocument.getElementById('main')?.focus()">{{ $t('跳到主要内容') }}</a>
     <div class="shell" :class="{ 'menu-open': state.menuOpen, 'side-collapsed': collapsed, 'side-expanding': expanding }">
       <aside class="side" :aria-label="$t('工作台侧栏')">
@@ -183,7 +202,8 @@ export default {
           <template v-for="n in nav" :key="n.route">
             <span v-if="n.group" class="rd-side-group">{{ $t(n.group) }}</span>
             <a :href="'#' + n.route" class="nav-item" :class="{ on: state.route === n.route, 'nav-settings': n.route === 'settings' }"
-              :aria-current="state.route === n.route ? 'page' : null" :title="collapsed ? $t(n.label) : null" @click.prevent="go(n.route)">
+              :aria-current="state.route === n.route ? 'page' : null" :aria-label="n.countLabel ? $t(n.label) + ' · ' + $t(n.countLabel) : null"
+              :title="n.countLabel ? $t(n.label) + ' · ' + $t(n.countLabel) : collapsed ? $t(n.label) : null" @click.prevent="go(n.route)">
               <Icon :name="n.icon" :size="18" /><span class="side-label">{{ $t(n.label) }}</span>
               <em v-if="n.count" class="nav-count" :class="{ accent: n.accent }">{{ $t(n.count) }}</em>
               <i class="rd-nav-dot" aria-hidden="true"></i>
@@ -207,7 +227,7 @@ export default {
           <button class="icon-btn only-mobile" type="button" :aria-label="$t('打开菜单')" @click="state.menuOpen = true"><Icon name="menu" /></button>
           <a class="brand only-mobile" href="#home" @click.prevent="go('home')"><img src="./assets/app-icon.svg" alt="" width="27" height="27" /><strong>{{ state.app.name }}</strong></a>
           <div class="breadcrumbs"><span>{{ $t('个人工作台') }}</span><Icon name="chevron" :size="12"/><strong>{{ $t(current.label) }}</strong></div>
-          <button class="search-btn" type="button" :aria-label="$t('全局搜索')" @click="open('search')"><Icon name="search" :size="16" /><span>{{ $t('搜索工作台…') }}</span><kbd>⌘ K</kbd></button>
+          <button class="search-btn" type="button" :aria-label="$t('全局搜索')" @click="open('search')"><Icon name="search" :size="16" /><span>{{ $t('搜索工作台…') }}</span><kbd>{{ shortcut }} K</kbd></button>
           <div class="top-actions">
             <FocusTimerCapsule />
             <button class="copilot-trigger" type="button" aria-controls="workspace-copilot" :aria-expanded="copilotOpen"
@@ -215,18 +235,19 @@ export default {
             <div class="locale-switch" role="group" :aria-label="$t('界面语言')"><button v-for="l in ['zh','en']" :key="l" type="button" :lang="l" :aria-pressed="state.preferences.language === l" @click="state.preferences.language = l">{{ l === 'zh' ? '中' : 'EN' }}</button></div>
             <button class="icon-btn top-sync" type="button" :aria-label="$t('同步更新')" :title="$t('同步更新')" :disabled="busy" @click="sync"><Icon name="refresh" :size="17" :class="{spin:busy}" /></button>
             <button class="icon-btn theme-btn" type="button" :aria-label="$t(isDark ? '切换到浅色' : '切换到深色')" :title="$t(isDark ? '切换到浅色' : '切换到深色')" @click="toggleTheme($event)"><Icon :name="isDark ? 'sun' : 'moon'" :size="17" /></button>
-            <button class="icon-btn bell" type="button" :aria-label="$t('查看重点邮件提醒')" @click="go('inbox')"><Icon name="bell" :size="18" /><i v-if="unreadCount"></i></button>
+            <button class="icon-btn bell" type="button" :aria-label="$t('查看重点邮件提醒')" :title="$t(priorityUnreadCount + ' 封重点邮件未读')" @click="showPriorityMail"><Icon name="bell" :size="18" /><i v-if="priorityUnreadCount"></i></button>
             <div class="profile">
               <button class="avatar" type="button" :aria-label="$t('个人菜单')" :aria-expanded="state.profileMenu" @click.stop="state.profileMenu = !state.profileMenu">{{ $t(initial) }}</button>
               <div v-if="state.profileMenu" class="menu" @click.stop>
-                <div class="menu-head"><span class="avatar">{{ $t(initial) }}</span><span><strong>{{ state.profile.displayName }}</strong><small>{{ $t(state.profile.subtitle) }}</small></span></div>
-                <button type="button" @click="install()"><Icon name="download" :size="16" />{{ $t('安装到主屏幕') }}</button>
+                <div class="menu-head"><span class="avatar">{{ $t(initial) }}</span><span><strong>{{ state.profile.displayName }}</strong><small>{{ $t(desktop ? '本机工作台' : state.profile.subtitle) }}</small></span></div>
+                <button v-if="!desktop" type="button" @click="install()"><Icon name="download" :size="16" />{{ $t('安装到主屏幕') }}</button>
                 <button type="button" @click="state.profileMenu = false; go('settings')"><Icon name="settings" :size="16" />{{ $t('连接与设置') }}</button>
-                <button v-if="privateServer" type="button" @click="signOut"><Icon name="external" :size="16" />{{ $t('退出登录') }}</button>
+                <button v-if="privateServer && !desktop" type="button" @click="signOut"><Icon name="external" :size="16" />{{ $t('退出登录') }}</button>
               </div>
             </div>
           </div>
         </header>
+        <DesktopConnections v-if="desktop && browserCanvasNeedsLogin && state.route !== 'settings'" reconnect />
         <div v-if="!privateServer && !state.integration.loading && (!isLive || !state.integration.outlook.configured) && !state.demoDismissed" class="demo-note" role="status">
           <span>{{ $t(!isLive && !state.integration.outlook.configured ? '正在预览示例课程和邮件。' : !isLive ? '课程和资料为演示数据。' : '邮件和日程为演示数据。') }}</span>
           <button class="link" type="button" @click="go('settings')">{{ $t('连接账号') }}</button>
@@ -235,21 +256,24 @@ export default {
         <main id="main" tabindex="-1"><component :is="view" :key="state.route" /></main>
       </div>
       <nav class="tabbar" :aria-label="$t('移动端主导航')">
-        <a v-for="n in nav.slice(0,4)" :key="n.route" :href="'#' + n.route" :class="{ on: state.route === n.route }" :aria-current="state.route === n.route ? 'page' : null" @click.prevent="go(n.route)">
-          <span class="tab-icon"><Icon :name="n.icon" :size="20" /></span>{{ $t(n.short) }}
+        <a v-for="n in mobileNav" :key="n.route" :href="'#' + n.route" :class="{ on: state.route === n.route }" :aria-current="state.route === n.route ? 'page' : null"
+          :aria-label="n.countLabel ? $t(n.label) + ' · ' + $t(n.countLabel) : null" @click.prevent="go(n.route)">
+          <span class="tab-icon"><Icon :name="n.icon" :size="20" /><em v-if="n.countLabel" aria-hidden="true"></em></span>{{ $t(n.short) }}
         </a>
-        <button type="button" :class="{on: ['grades','mail-reader','inbox','settings'].includes(state.route)}" @click="state.menuOpen = true"><span class="tab-icon"><Icon name="more" :size="20" /></span>{{ $t('更多') }}</button>
+        <button type="button" :class="{on: !mobileNav.some(n => n.route === state.route)}" @click="state.menuOpen = true"><span class="tab-icon"><Icon name="more" :size="20" /></span>{{ $t('更多') }}</button>
       </nav>
     </div>
-    <button v-if="!copilotOpen && !state.overlay" class="copilot-fab" type="button" aria-controls="workspace-copilot" :aria-expanded="false" @click="toggleCopilot">
+    <button v-if="!copilotOpen && !state.overlay && state.route !== 'campus'" class="copilot-fab" type="button" aria-controls="workspace-copilot" :aria-expanded="false" @click="toggleCopilot">
       <Icon name="sparkles" :size="18" /><span>{{ $t('问问工作台') }}</span>
     </button>
     <WorkspaceCopilot :visible="copilotOpen" @close="closeCopilot" />
-    <Overlays /><div class="toast-region" aria-live="polite">
+    <Overlays />
+    </template>
+    <div class="toast-region" aria-live="polite">
       <div v-if="state.toast" :key="state.toast.key" class="toast" :class="{ 'toast-success': state.toast.tone === 'success', 'has-action': state.toast.action }">
         <span v-if="state.toast.tone === 'success'" class="toast-icon" aria-hidden="true"><Icon name="check" :size="13" /></span>
         <span class="toast-text">{{ $t(state.toast.message) }}</span>
-        <button v-if="state.toast.action" type="button" class="toast-action" aria-keyshortcuts="Meta+Z Control+Z" @click="runToastAction">{{ $t(state.toast.action.label) }}<kbd aria-hidden="true">⌘Z</kbd></button>
+        <button v-if="state.toast.action" type="button" class="toast-action" aria-keyshortcuts="Meta+Z Control+Z" @click="runToastAction">{{ $t(state.toast.action.label) }}<kbd aria-hidden="true">{{ shortcut }} Z</kbd></button>
       </div>
     </div>`
 };

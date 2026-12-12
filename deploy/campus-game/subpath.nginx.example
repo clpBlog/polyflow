@@ -1,0 +1,28 @@
+# Include inside your HTTPS server block. Export the game to /var/www/example/campus/.
+# Only /campus is handled here; the existing site's other routes remain in place.
+location = /campus { return 308 /campus/; }
+location = /campus/ {
+    root /var/www/example;
+    try_files /campus/index.html =404;
+    add_header Cache-Control "no-cache";
+}
+location = /campus/index.html {
+    root /var/www/example;
+    try_files $uri =404;
+    add_header Cache-Control "no-cache";
+}
+location ^~ /campus/r/ {
+    root /var/www/example;
+    try_files $uri =404;
+    autoindex off;
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml model/gltf-binary application/octet-stream;
+    gzip_static on;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    add_header X-Content-Type-Options nosniff;
+    limit_except GET { deny all; }
+}
+location ^~ /campus/ { return 404; }

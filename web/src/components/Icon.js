@@ -1,6 +1,7 @@
 import { h } from "vue";
 
 const PATHS = {
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   folder: '<path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v2M3 7h16a2 2 0 0 1 2 2l-2 10a2 2 0 0 1-2 1H5a2 2 0 0 1-2-2Z"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/>',
@@ -45,6 +46,7 @@ const PATHS = {
   "menu": "<path d=\"M4 7h16M4 12h16M4 17h10\" />",
   "refresh": "<path d=\"M20 11a8 8 0 0 0-14.3-4.9L4 8\" /><path d=\"M4 3v5h5\" /><path d=\"M4 13a8 8 0 0 0 14.3 4.9L20 16\" /><path d=\"M20 21v-5h-5\" />",
   "left": "<path d=\"m15 18-6-6 6-6\" />",
+  "camera": "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z\" /><circle cx=\"12\" cy=\"13\" r=\"3.5\" />",
   "lock": "<rect width=\"16\" height=\"11\" x=\"4\" y=\"10\" rx=\"2.5\" /><path d=\"M8 10V7a4 4 0 0 1 8 0v3\" />"
 };
 

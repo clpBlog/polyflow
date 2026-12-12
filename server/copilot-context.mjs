@@ -1,9 +1,11 @@
 // A read-only projection for Ask PolyFlow. The model receives display data and
 // opaque citation IDs. Navigation targets stay in the server-side source list.
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createReaderStore } from "./mail-reader-state.mjs";
+import { materialCacheHash, materialKey, readMaterialLearning } from "./material-learning.mjs";
+import { studyMemoryStore } from "./study-memory.mjs";
+import { createStudyIndex, resolveStudyCourse } from "../web/src/studyLinks.js";
 
 const list = value => Array.isArray(value) ? value : [];
 const table = value => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -117,8 +119,87 @@ function bodyExcerpt(row, terms) {
   return (start ? "…" : "") + text.slice(start, start + 1000);
 }
 
+// Course identifiers can include an academic term and a section, e.g.
+// DS203_26271_A. A short code is safe to use only for a single active section.
+const shortCode = /^[a-z]{2,8}\d[a-z0-9]{2,5}$/;
+const hasCourseCode = text => /(?:^|[^a-z0-9])[a-z]{2,8}[- ]?\d(?:\d{2,4}[a-z]?|[a-z]\d{2,4})(?![a-z0-9])/i.test(text);
+function mentionedCourses(question, courses, translations) {
+  const q = normalize(question);
+  const matches = new Set();
+  const ascii = char => /[a-z0-9_]/.test(char || "");
+  const mentions = name => {
+    if (name.length < 2) return false;
+    for (let i = q.indexOf(name); i >= 0; i = q.indexOf(name, i + 1)) {
+      if (ascii(name[0]) && ascii(q[i-1])) continue;
+      if (ascii(name.at(-1)) && ascii(q[i+name.length])) continue;
+      return true;
+    }
+    return false;
+  };
+  const aliases = new Map();
+  for (const c of courses) {
+    if (!c?.id) continue;
+    const code = normalize(clip(c.code));
+    const prefix = code.split("_")[0];
+    const names = [c.name, code, translations[c.name]?.zh, translations[c.name]?.en];
+    if (shortCode.test(prefix)) {
+      names.push(prefix, prefix.replace(/^(\D+)(\d)/, "$1 $2"), prefix.replace(/^(\D+)(\d)/, "$1-$2"));
+    }
+    for (const value of names) {
+      const name = normalize(clip(value));
+      if (!name) continue;
+      if (!aliases.has(name)) aliases.set(name, new Set());
+      aliases.get(name).add(identifier(c.id));
+    }
+  }
+  for (const [name, ids] of aliases) if (ids.size === 1 && mentions(name)) matches.add(ids.values().next().value);
+  return matches;
+}
+
+// A memory is eligible only if the owner shared it AND enabled memory on this
+// question. Narrow the records further by course and intent before ranking.
+async function studyEvidence({ directory, desktop, canvas, courses, materials, courseIdFor, question, terms,
+  language, targets, scope, currentRoute, intent }) {
+  const q = normalize(question);
+  const review = /复习|备考|错题|薄弱|自测|笔记|学过|学到|进度|掌握|巩固|继续学|怎么学|学什么|review|practi[cs]e|revis(e|ion)|mistakes?|weakness|notes?|progress|study|learn/i.test(q);
+  const plan = /记忆|目标|偏好|习惯|安排|规划|计划|该做|日程|gpa|preference|goals?|plan|schedule|memor(y|ies)/i.test(q);
+  const personal = /记忆|目标|偏好|习惯|gpa|preference|goals?|memor(y|ies)/i.test(q);
+  const studyPage = scope === "page" && ["grades","assignments","materials"].includes(currentRoute);
+  const academic = targets.size || scope === "study" || studyPage || intent.has("course") || intent.has("assignment") || intent.has("material");
+  if (!academic && (intent.has("mail") || (!review && !personal && !/学习|备课|功课|自习/.test(q)))) return {};
+  const memory = await studyMemoryStore(directory, desktop, canvas).read();
+  const hits = text => terms.reduce((n,t) => n + Number(text.includes(t)), 0);
+  const active = new Set(courses.map(c => identifier(c?.id)));
+  const matches = id => !targets.size || targets.has(id);
+  const items = memory.items.filter(item => item.share &&
+      (!item.courseId || (active.has(item.courseId) && matches(item.courseId))))
+    .map(item => ({ item, score: hits(normalize(item.text)) * 3 +
+      (item.courseId && targets.has(item.courseId) ? 7 : 0) + (personal ? 2 : 0) +
+      (item.kind !== "note" && (plan || review || academic) ? 1 : 0) }))
+    .filter(row => row.score > 0).sort((a,b) => b.score - a.score).slice(0, 6).map(row => row.item);
+  if (!memory.shareLearning || (desktop && !canvas?.materialScope) || (!review && !academic)) return { items };
+  const eligible = materials.filter(m => m?.id && matches(courseIdFor(m)));
+  const learning = await readMaterialLearning({ directory, materials: eligible,
+    materialScope: desktop ? canvas.materialScope : "", language });
+  const selected = [];
+  for (const material of eligible) {
+    const row = learning.get(material.id);
+    if (!row) continue;
+    const hit = hits(normalize([material.title, row.note, ...row.wrongQuestions].join(" ")));
+    if (!review && !hit && !targets.size) continue;
+    const detail = { answered:row.answered, total:row.total, wrong:row.wrong,
+      ...(row.answered && { lastAttempt:row.updatedAt, wrongQuestions:row.wrongQuestions.slice(0, 3).map(t => clip(t, 220)) }),
+      ...(row.note && { note:bodyExcerpt({body:row.note}, terms).slice(0, 600), noteUpdatedAt:row.noteUpdatedAt }) };
+    selected.push({ id:material.id, detail, score:hit * 3 + (row.wrong ? 5 : 0),
+      updated:row.updatedAt || row.noteUpdatedAt });
+  }
+  selected.sort((a,b) => b.score - a.score || b.updated.localeCompare(a.updated));
+  return { items, learning:new Map(selected.slice(0, 5).map(r => [r.id,r.detail])) };
+}
+
 export async function buildCopilotContext({ directory, privateMode = false, canvasBaseUrl, readSnapshot, context,
-  question = "", scope = "all", currentRoute = "home", language = "zh", budget = 90_000, now = Date.now() }) {
+  question = "", scope = "all", currentRoute = "home", language = "zh", budget = 90_000, now = Date.now(),
+  desktop = false, useMemory = false, currentQuestion = question }) {
   const study = scope !== "life", life = scope !== "study";
   // Local sessions can use their currently displayed demo/browser data. A private
   // owner's request body can never substitute or extend their authorized server snapshot.
@@ -135,18 +216,25 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
   const translations = Object.assign(Object.create(null), table(local.translations), table(persistedTranslations));
   const courses = list(canvas?.courses), assignments = list(canvas?.assignments), materials = list(canvas?.materials);
   const completed = new Set(list(workspace.completed)), saved = new Set(list(workspace.saved));
-  const byCourseName = new Map();
-  for (const c of courses) {
-    if (c?.name) byCourseName.set(c.name, identifier(c.id));
-    if (c?.code) byCourseName.set(c.code, identifier(c.id));
-  }
   const byId = new Map(courses.map(c => [identifier(c?.id), clip(c?.name)]));
-  const courseIdFor = row => identifier(row.courseId) || byCourseName.get(row.course) || byCourseName.get(row.code) || identifier(row.course);
+  const resolveCourse = resolveStudyCourse(courses);
+  const courseIdFor = row => identifier(resolveCourse(row));
   const submitted = a => a.isSubmitted === true || submittedStates.has(a.submissionState);
   const attendance = a => a.category === "attendance" || /class[\s_-]*attendance|课堂出席|出席记录/i.test(a.title);
+  // A date in a new mail request can otherwise carry the previous study
+  // question into retrieval (e.g. "DS203 复习" followed by "明天有哪些邮件").
+  const mailOnly = intentions.mail.test(currentQuestion) &&
+    ![intentions.course, intentions.material, intentions.assignment].some(re => re.test(currentQuestion)) &&
+    !/自测|笔记|错题|学习|study|practi[cs]e|notes?/i.test(currentQuestion);
+  if (mailOnly) question = currentQuestion;
   const terms = keywords(question);
   const today = dayFormatter.format(new Date(now));
   const intent = new Set(Object.entries(intentions).filter(([, regex]) => regex.test(question)).map(([key]) => key));
+  let targets = study ? mentionedCourses(currentQuestion, courses, translations) : new Set();
+  const unknownCourse = !targets.size && hasCourseCode(normalize(currentQuestion));
+  if (study && !targets.size && !unknownCourse && currentQuestion !== question) targets = mentionedCourses(question, courses, translations);
+  const memory = study && useMemory && !mailOnly && !unknownCourse ? await studyEvidence({ directory, desktop, canvas, courses, materials,
+    courseIdFor, question, terms, language, targets, scope, currentRoute, intent }) : {};
   const pageKinds = scope === "page" ? pages[currentRoute] || [] : [];
   const candidates = new Map();
   const counts = {};
@@ -171,11 +259,21 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
     const displayTitle = language === "en" && /\p{Script=Han}/u.test(title) && record.titleEn
       ? record.titleEn : present(title, language, translations);
     const source = { id, kind, recordId, title:displayTitle, subtitle, course, ...navigation };
-    candidates.set(id, { record, source, position:counts[countKey], score: priority(record, terms, intent, pageKinds, today) });
+    const boost = (targets.has(navigation.courseId) ? 25 : 0) + (kind === "memory" || record.learning ? 35 : 0);
+    candidates.set(id, { record, source, position:counts[countKey], score: priority(record, terms, intent, pageKinds, today) + boost });
     counts[countKey]++;
   }
 
   if (study) {
+    const findLinks = createStudyIndex(materials, courses);
+    const relevant = new Map();
+    const labels = language === "en" ? {goal:"Study goal", preference:"Study preference", note:"Personal note"} :
+      {goal:"学习目标", preference:"学习偏好", note:"个人笔记"};
+    if (memory.items?.length) counts.memories = 0;
+    for (const item of memory.items || []) {
+      add("memory", item, labels[item.kind], { category:item.kind, course:byId.get(item.courseId), summary:item.text },
+        { route:"memory", courseId:item.courseId }, "memories");
+    }
     const open = new Map(), files = new Map();
     for (const a of assignments) if (a && !submitted(a) && !completed.has(a.id) && (privateMode || !a.done) && !attendance(a)) {
       const key = courseIdFor(a); open.set(key, (open.get(key) || 0) + 1);
@@ -191,25 +289,39 @@ export async function buildCopilotContext({ directory, privateMode = false, canv
     for (const a of assignments) if (a) {
       const courseId = courseIdFor(a);
       const manual = completed.has(a.id) || (!privateMode && a.done === true);
+      const relatedMaterials = findLinks(a).slice(0, 3).map(({material, reason, topic}) => ({
+        id:"material:" + identifier(material.id), reason, topic
+      }));
       add("assignment", a, a.title, { course:byId.get(courseId) || clip(a.course || a.code), due:clip(a.due, 60),
+        ...(relatedMaterials.length && { relatedMaterials }),
         submissionState:clip(a.submissionState, 60) || "unknown", submitted:submitted(a), done:manual || submitted(a), manuallyCompleted:manual,
         category:clip(a.category, 50), summary:clip([a.summary,a.description,...list(a.requirements)].filter(v => typeof v === "string").join("\n"), 1200) },
         {route:"assignments", courseId}, "assignments");
+      const candidate = candidates.get("assignment:" + identifier(a.id));
+      if (candidate && !candidate.record.done) for (const link of relatedMaterials) {
+        relevant.set(link.id, Math.max(relevant.get(link.id) || 0, candidate.score * 0.8));
+      }
     }
     for (const m of materials) if (m) {
       const courseId = courseIdFor(m);
       const moduleName = clip(m.moduleName || m.meta).replace(/\s*[·•]\s*Canvas\s*$/i, "").trim();
       let cachedText = "";
-      if (m.id && m.source) {
-        const hash = createHash("sha256").update(`${m.id}\n${m.source}`).digest("hex");
+      const reading = intent.has("material") || /自测|错题|review|practi[cs]e|revise/i.test(question) ||
+        terms.some(term => normalize(clip(m.title)).includes(term));
+      if (reading && !mailOnly && !unknownCourse && (!targets.size || targets.has(courseId)) &&
+          m.id && m.source && (!desktop || canvas?.materialScope)) {
+        const hash = materialCacheHash(materialKey(m.id, desktop ? canvas.materialScope : ""), m.source);
         try {
           const parsed = JSON.parse(await readFile(join(directory, "material-cache", `${hash}.json`), "utf8"));
           if (typeof parsed?.text === "string") cachedText = parsed.text;
         } catch {}
       }
       add("material", m, m.title, { course:byId.get(courseId) || clip(m.course || m.code), type:clip(m.type, 40), module:moduleName,
+        learning:memory.learning?.get(m.id),
         saved:saved.has(m.id) || (!privateMode && m.saved === true), ...(cachedText ? { excerpt:bodyExcerpt({ body:cachedText }, terms) } : {}) },
         {route:"materials", courseId, href:canvasLink(m.source || m.href, canvasBaseUrl, courseId)}, "materials");
+      const candidate = candidates.get("material:" + identifier(m.id));
+      if (candidate) candidate.score = Math.max(candidate.score, relevant.get(candidate.record.id) || 0);
     }
   }
   if (life) {

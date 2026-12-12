@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f4ed">
+  <meta name="description" content="翻阅香港理工大学红磡校园的建筑故事卡，观看三维校园巡礼片，体验 PolyULife 手机原型。">
+  <title>红磡校园影集 · PolyFlow</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f7f4ed;
+      --ink: #312b26;
+      --wine: #782c39;
+      --muted: #675f55;
+      --line: #cabfb0;
+      --serif: "Baskervville", "Baskerville", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+      font: 16px/1.55 "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible { outline: 3px solid var(--wine); outline-offset: 5px; }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .wrap { width: min(1160px, calc(100% - 72px)); margin-inline: auto; }
+    .mast { border-bottom: 1px solid var(--line); }
+    .mast > div { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 68px; }
+    .brand { font-size: 22px; font-weight: 700; letter-spacing: -.055em; color: var(--wine); }
+    nav { display: flex; gap: clamp(14px, 3.5vw, 38px); font-size: 14px; }
+    nav a { padding-block: 8px; }
+    nav a:hover, .feature:hover h2 { color: var(--wine); text-decoration: underline; text-underline-offset: 5px; }
+    .hero { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 7vw, 120px); align-items: center; padding-block: clamp(36px, 5vw, 74px); }
+    h1, h2, p, figure { margin: 0; }
+    h1 { font: 600 clamp(56px, 6.9vw, 97px)/1.12 var(--serif); letter-spacing: -.045em; }
+    h1 span { display: block; color: var(--wine); }
+    .intro { margin: 22px 0 27px; max-width: 26em; color: var(--muted); text-wrap: pretty; line-height: 1.95; }
+    .primary { display: inline-flex; align-items: center; gap: 28px; padding: 12px 17px; background: var(--wine); color: white; border-radius: 4px; font-weight: 600; }
+    .primary:hover { background: #5a1f2a; }
+    .hero figure { position: relative; }
+    .hero img { height: clamp(300px, 34vw, 480px); object-position: 50% 42%; }
+    figcaption { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; padding: 10px 0 0; color: var(--muted); font-size: 13px; }
+    figcaption i { font: italic 16px var(--serif); }
+    figcaption a { color: var(--wine); text-decoration: underline; text-underline-offset: 4px; }
+    .features { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 4vw, 52px); padding: 33px 0 52px; border-top: 1px solid var(--line); }
+    .feature { display: grid; align-content: start; gap: 13px; }
+    .feature img { height: clamp(160px, 15vw, 210px); }
+    .feature h2 { display: flex; align-items: center; justify-content: space-between; color: var(--ink); font: 600 clamp(22px, 2.5vw, 32px)/1.35 var(--serif); }
+    .feature p { margin-top: 6px; color: var(--muted); font-size: 15px; }
+    footer { padding-bottom: 24px; color: var(--muted); font-size: 13px; }
+    footer a { text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 650px) {
+      .wrap { width: calc(100% - 36px); }
+      .mast > div { min-height: 54px; }
+      .hero { grid-template-columns: 1fr; gap: 26px; padding: 32px 0 25px; }
+      h1 { font-size: clamp(43px, 9.6vw, 62px); }
+      h1 span { display: inline; margin-left: .09em; }
+      .intro { margin: 14px 0 19px; }
+      .hero img { height: auto; aspect-ratio: 4/3; }
+      .features { grid-template-columns: 1fr; gap: 26px; padding-top: 25px; }
+      .feature { gap: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="PolyFlow 校园影集首页">PolyFlow</a>
+      <nav aria-label="内容导航">
+        <a href="./cards.html">故事卡</a>
+        <a href="./polyu-donors-film.html">巡礼片</a>
+        <a href="./polyulife-pitch.html">路演</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <h1 id="title">红磡<span>校园影集</span></h1>
+        <p class="intro">抬头看一眼楼名，谁的故事藏在里面？沿着香港理工大学的红砖教学楼，翻开中英双语竖卡，把喜欢的一栋收进小红书笔记。</p>
+        <a class="primary" href="./cards.html">翻开建筑故事卡</a>
+      </div>
+      <figure>
+        <img src="./assets/checkins/lks-tower.jpg" width="540" height="720" alt="《红磡漫游》中的李嘉诚楼" fetchpriority="high">
+        <figcaption><i lang="en">Li Ka Shing Tower</i> <a href="./polyulife-pitch.html?view=lawn#preview">从大学广场草坪看李嘉诚楼</a></figcaption>
+      </figure>
+    </section>
+    <section class="features" aria-label="巡礼片与路演">
+      <a class="feature" href="./polyu-donors-film.html">
+        <img src="./assets/checkins/jcit-tower.jpg" width="720" height="405" alt="《红磡漫游》中赛马会创新楼的流线形外墙" loading="lazy">
+        <div>
+          <h2>一砖一瓦皆故事</h2>
+          <p>跟随三维镜头巡览命名建筑，按栋选播，或切换到纯净画面录屏。</p>
+        </div>
+      </a>
+      <a class="feature" href="./polyulife-pitch.html">
+        <img src="./assets/checkins/library-plaza.jpg" width="720" height="405" alt="《红磡漫游》中的包玉刚图书馆" loading="lazy">
+        <div>
+          <h2>PolyULife 交互路演</h2>
+          <p>在手机原型里定位课室、翻看校园截图，试用目标算分与闪卡。</p>
+        </div>
+      </a>
+    </section>
+  </main>
+  <footer class="wrap">本页配图来自《红磡漫游》游戏截图。地图数据 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></footer>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { computed } from "vue";
 import Icon from "./Icon.js";
-import { state, toggleSaved, openMaterial } from "../store.js";
+import { state, desktop, toggleSaved, openMaterial } from "../store.js";
 import { courseColor } from "../utils.js";
 
 const types = {
@@ -41,30 +41,23 @@ export default {
     const saved = computed(() => state.saved.has(props.m.id));
     const kind = computed(() => materialType(props.m));
     const detail = computed(() => (props.m.meta || "").replace(/\s*[·•]\s*Canvas\s*$/i, ""));
-    const href = computed(() => {
-      if (!props.m.source) return null;
-      try {
-        const url = new URL(props.m.source);
-        return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
-      } catch { return null; }
-    });
-    return { saved, kind, detail, href, courseColor, toggleSaved, preview: () => openMaterial(props.m) };
+    return { desktop, saved, kind, detail, courseColor, toggleSaved, preview: () => openMaterial(props.m) };
   },
   template: /* html */ `
     <article class="cw-material" :class="['cw-file-' + kind[2], { 'cw-material-compact': compact }]">
-      <button class="cw-material-open" type="button" :aria-label="$t('预览资料：' + m.title)" @click="preview()">
+      <button class="cw-material-open" type="button" :aria-label="$t((desktop ? '打开资料：' : '预览资料：') + m.title)" @click="preview()">
         <span class="cw-format">
           <span class="cw-file-icon"><Icon :name="kind[1]" :size="20" /></span>
           <span class="cw-kind-swap">
             <small class="cw-kind-default">{{ $t(kind[0]) }}</small>
-            <small class="cw-kind-hover" aria-hidden="true">{{ $t('秒开精读 ↗') }}</small>
+            <small class="cw-kind-hover" aria-hidden="true">{{ $t(desktop ? '查看资料' : '秒开精读 ↗') }}</small>
           </span>
         </span>
         <span class="cw-file-body"><strong>{{ $t(m.title) }}</strong>
           <span v-if="detail && !compact" class="cw-file-detail">{{ $t(detail) }}</span>
           <span v-if="compact" class="cw-file-detail">{{ $t(kind[0]) }}<template v-if="m.updated && m.updated !== '来自浏览器会话'"> {{ $t('· {0}', m.updated) }}</template></span>
         </span>
-        <span v-if="compact" class="cw-compact-open-pill" aria-hidden="true">{{ $t('精读 ↗') }}</span>
+        <span v-if="compact" class="cw-compact-open-pill" aria-hidden="true">{{ $t(desktop ? '查看' : '精读 ↗') }}</span>
         <span v-if="!compact" class="cw-file-footer"><span class="cw-course-name" :style="{ '--course': courseColor(m.course) }"><i></i>{{ $t(m.course || '课程资料') }}</span><Icon name="book" :size="13" /></span>
       </button>
       <button class="cw-bookmark" type="button" :class="{ active: saved }" :aria-pressed="saved" :aria-label="$t((saved ? '取消收藏：' : '收藏：') + m.title)"

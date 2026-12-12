@@ -1,0 +1,38 @@
+# Use a separate hostname and a directory containing ONLY the exported campus game.
+# Do not use the private workspace's web/ directory as this site's root.
+server {
+    listen 443 ssl;
+    server_name campus.example.com;
+    ssl_certificate /etc/letsencrypt/live/campus.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/campus.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    root /var/www/polyflow-campus;
+    index index.html;
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    autoindex off;
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml model/gltf-binary application/octet-stream;
+    # Enable this if `nginx -V` includes --with-http_gzip_static_module.
+    # Serves the .gz files prepared by the exporter without compressing on each request.
+    gzip_static on;
+
+    location = / {
+        add_header Cache-Control "no-cache";
+        try_files /index.html =404;
+    }
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+    location ~ "^/r/[0-9a-f]{20}/" {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header X-Content-Type-Options nosniff;
+        limit_except GET { deny all; }
+        try_files $uri =404;
+    }
+    location / { return 404; }
+}

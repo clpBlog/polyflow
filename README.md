@@ -22,15 +22,57 @@ PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365.
 >
 > [卸载或换机前怎么备份](https://github.com/clpBlog/PolyFlow-Apps/blob/main/docs/start-here.md#卸载或换机前怎么备份)
 
-## 65 秒认识 PolyFlow
+## 红磡漫游
+
+[直接试玩 3D 校园](https://qinggangbao.com/campus/) · [游戏源码和发布方法](campus-game/README.md) · [校园影集](showcase-site/README.md)
+
+点「漫步」进入草坪，再点「点击开始」就能自由行走。也可以从「航行」步行登机，飞到唯港荟，或用无人机拍摄校园。游戏可以独立运行，无需登录或配置 AI 服务。
+
+要在本机试玩，请在仓库根目录运行 `python3 tools/campus_game.py`，然后用支持 WebGL 的浏览器打开 <http://127.0.0.1:4191/>。私服版可以[在工作台内添加游戏入口](deploy/systemd/README.md#私人工作台中的红磡漫游)。
+
+## 认识 PolyFlow
 
 https://github.com/user-attachments/assets/e6bf8237-ac10-4051-a05c-e451177a8ac9
 
-[下载高清演示视频（720p MP4）](https://github.com/clpBlog/polyflow/releases/download/v1.0.0/polyflow-intro-720p.mp4) · [查看仓库内的视频文件](docs/polyflow-intro-720p.mp4)
+[下载高清演示视频（720p MP4）](https://github.com/clpBlog/polyflow/raw/main/docs/polyflow-intro-720p.mp4) · [查看仓库内的视频文件](docs/polyflow-intro-720p.mp4)
 
-![浅色首页展示近期截止日期、课程资料、个人待办与全站助手入口](screenshots/polyflow-desktop.png)
+![基于 OpenStreetMap 的实时 3D 香港理工大学红磡校园全景](screenshots/polyu-3d-campus-day.png)
 
-## 两分钟试用
+![演示工作台展示近期截止、课程资料、个人待办与全站助手入口](screenshots/polyflow-desktop.png)
+
+## 桌面测试版 · Windows 和 Mac
+
+如果你拿到了 PolyFlow 桌面测试包，电脑上无需安装 Node.js、Python 或 Docker。桌面版沿用私人工作台界面，由你的电脑直接连接[理大 Canvas](https://canvas.polyu.edu.hk/)，无需注册 PolyFlow 账号。请使用自己的电脑账户。
+
+1. Windows x64 用户双击文件名以 `Setup.exe` 结尾的安装包，按提示完成安装，从桌面或开始菜单打开 PolyFlow Desktop。如果使用 ZIP 便携包，请先「全部解压缩」，再双击文件夹内的 `PolyFlow.exe`。
+2. Mac 用户在「关于本机」查看芯片，M 系列选 Apple Silicon，Intel 选 Intel。打开 DMG，把 PolyFlow 拖到「应用程序」，再从「应用程序」打开。使用 ZIP 时，先解压再打开 `PolyFlow.app`。
+3. 在「连接与设置」的「理大 Canvas」卡片中填入 NetID 和密码，点「登录并同步」。PolyFlow 会在本机将账号和密码填入 `https://adfs.polyu.edu.hk` 的登录表单并提交一次。首次登录默认「不保存」，不用配置任何服务。想在个人电脑上记住账号和密码，可以直接选「本机明文保存」或「系统加密保存」。明文保存不依赖钥匙串，能读取本机文件或备份的人和程序都能看到密码。只有登录成功后才保存。系统加密不可用时仍可登录，不会自动改用明文。点「忘记账号密码」或断开 Canvas 可移除保存的信息。你也可以点「使用学校页面」，直接在学校表单中登录。
+4. 如果登录失败或需要二次验证，卡片会显示学校页面。请核对顶部域名，按学校提示继续。验证成功后，表单会收起，课程、作业和课件链接会自动同步。你也可以跳过登录，先用待办、日程和专注计时。
+
+**学校 Outlook 邮箱。** 在「邮件轻读」点「连接学校 Outlook」，核对顶部域名，在微软或理大页面完成验证。[理大学生使用 PolyU Connect 登录账号](https://www.polyu.edu.hk/its/students/it-services-for-new-students/?sc_lang=en)。邮箱独立登录，不使用已保存的 Canvas 密码。学校如不允许应用内登录，仍可手动粘贴邮件。
+
+- 「扫描邮件预览」从当前列表位置开始，可选最多 30、100 或 200 条，不自动打开邮件。要读正文，点「打开 Outlook」并选中一封，返回后点「读取当前正文」。打开原邮件可能标为已读。附件和折叠内容不在采集范围内。
+- 「读取重点邮件」检查当前列表的前 100 条预览，只保留能识别到旗标或高重要性的邮件。网页布局可能变化，找不到时可先在 Outlook 筛选「已标记」。
+- 采集的内容存放在本机，不会自动交给 DeepSeek。断开邮箱会清除重点邮件快照。「邮件轻读」资料仍保留在电脑账户中，切换邮箱前请按需备份并清空。
+
+桌面测试包尚未经过开发者签名和公证。若系统阻止打开，请等候正式签名版本，无需关闭系统保护。下载源码的 ZIP 不含桌面程序。
+
+**同步与隐私。** 本版预设理大。学校如不允许在应用内登录，可以在「连接与设置」订阅 Canvas 日历，仅同步截止日期和课程活动。点击课件会打开应用内阅读器。本机直接读取当前 Canvas 账号有权查看的文件，支持 PDF 原页、Word（.docx）和 PPT（.pptx）文字及课程页面。首次读取需要登录，已缓存的资料可离线查看。外部资源和超过 35 MB 的文件可手动打开原链接。课件缓存和笔记按学校账号区分，保存在当前电脑账户下，断开连接不会删除这些文件。成绩在算分页手动同步。DeepSeek 可选，使用个人密钥并由个人承担费用。开启后会自动向 DeepSeek 发送课程、作业、课件和待办标题作翻译。主动使用邮件摘要、翻译、问答或课件自测时，相关内容也会发送。
+
+桌面版使用本机 JSON 文件和课件缓存，无需安装 MySQL。Canvas 登录信息单独存放在应用用户目录的 `polyu-signin.json`，不会随工作台同步或导出。卸载应用会保留工作台和已保存的密码。要删除密码，请先在应用内点「忘记账号密码」。此操作不会删除已有的系统备份。学校登录状态只在本次运行期间有效。退出后仍可看已同步的记录，下次更新需重新登录。工作台不会同步到手机或项目作者的服务器。课程、算分表和待办等记录保存在当前电脑账户内，断开学校账号会移除课程快照，仍会保留算分表、待办和单独订阅的日历。个人密钥和订阅凭据使用系统加密存储保护。请勿与他人共用同一电脑账户。
+
+<details>
+<summary>维护者如何构建和分发桌面版</summary>
+
+在 Mac 上执行 `python3 desktop/build.py` 生成三个 ZIP 包及校验值。加上 `--dmg` 可同时生成 Mac 安装映像。要为 Windows 用户生成安装程序，维护者需安装 NSIS 3，并在生成 ZIP 后运行 `python3 desktop/windows-installer.py dist/PolyFlow-1.0.9-Windows-x64.zip`，将文件名中的版本号换成实际版本。只构建 Windows x64 时也可以执行 `python3 desktop/build.py --target win32-x64`。脚本校验固定版本的 Electron 和 PDF.js 运行包，只复制应用文件。输出位于 `dist/`。桌面工作台通过应用内部协议运行，不监听 HTTP 端口，也不加载 `.env.local`。
+
+Outlook 网页版免配置。要额外提供 Microsoft Graph 连接，需要发布者[注册 Microsoft Entra 桌面应用](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url#localhost-exceptions)，选择移动和桌面应用，登记 `http://localhost` 回调并申请委托权限 `Mail.Read` 和 `offline_access`。把公开的应用 ID 填入 `desktop/main.mjs` 的 `outlookClientId` 后重新打包。不要填写客户端密钥。授权期间会临时监听本机回环地址。学校可能要求管理员批准。当前只读取重点邮件和预览。
+
+公开分发前，请在 Windows 和 Mac 上用获准的学校账号验证登录、二次验证、同步及退出。完成 [Mac 开发者签名和公证](https://developer.apple.com/developer-id/) 及 Windows 代码签名后，重新生成 ZIP 和校验值，将它们作为 [GitHub Release 附件](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases) 分发。不要上传工作区或用户资料目录。
+
+</details>
+
+## 从源码试用
 
 需要 Node.js 20 或以上。Vue 已随仓库提供，默认启动直接使用本机回环地址。
 
@@ -48,16 +90,32 @@ node server.mjs
 
 | | |
 |---|---|
-| **全局问问助手**　从任意页面按 `⌘J` 或 `Ctrl+J`，例如问「这门课有哪些讲义，这周要交什么？」或「帮我定制今天几点到几点的学习日程」。可选全部工作台、当前页面优先、学习或生活范围。回答会引用已有记录并避开已有日程冲突，生成的时间段可自由勾选加入日历，待办可一键加入清单。 | **邮件轻读**　将邮件按「需要处理 / 值得关注 / 可略过」整理成简报，为选中正文生成全文翻译，或围绕所选邮件连续提问。支持手动粘贴、JSON 导入导出。启用私服 Chrome 后可在多标签页下自动定位并扫描 Outlook 列表、读取当前邮件。 |
-| **中英文切换与沉浸式专注**　顶部「中 / EN」即时切换界面，内置 25/45 分钟顶栏番茄专注胶囊、科目学时统计、关键考试倒数看板、`.ics` 手机锁屏闹钟导出以及 `⌘K` 快捷动作中心。 | **工作台内课件精读、AI 自测与科目算分**　服务端 Python 直连解析并缓存 PDF、Word（`.docx`）、PPT（`.pptx`）与课程页面，支持一键生成考前自测闪卡（Quiz Me）与跨端随手笔记；内置各科真实出分同步、目标倒推与 PolyU 4.3 / 通用 4.0 学期 GPA 计算。 |
+| **实时 3D 理大校园与四季天气**　基于 OpenStreetMap 真实轮廓与高度数据及 Three.js 构建红磡校园 3D 沙盘，精细还原赛马会创新楼（V 座）流线百叶与李嘉诚楼（M 座）玻璃幕墙；按红磡经纬度实时解算太阳光影，支持春夏秋冬、昼夜及冬雪/夏雨闪电天气切换，内置 10 站校园导览、全屏缩放探索，并自动识别日程课室编号（如 `PQ703`、`Y302`）在楼顶亮起下节课定位红标。 | **全局问问助手**　从任意页面按 `⌘J` 或 `Ctrl+J`，例如问「这门课有哪些讲义，这周要交什么？」或「帮我定制今天几点到几点的学习日程」。可选全部工作台、当前页面优先、学习或生活范围。回答会引用已有记录并避开已有日程冲突，生成的时间段可自由勾选加入日历，待办可一键加入清单。 |
+| **工作台内课件精读、AI 自测与科目算分**　服务端 Python 直连解析并缓存 PDF、Word（`.docx`）、PPT（`.pptx`）与课程页面，支持一键生成考前自测闪卡（Quiz Me）与跨端随手笔记；内置各科真实出分同步、目标倒推与 PolyU 4.3 / 通用 4.0 学期 GPA 计算。 | **邮件轻读与沉浸式专注**　将邮件按「需要处理 / 值得关注 / 可略过」整理成简报，支持全文翻译与连续追问；顶栏内置 25/45 分钟番茄专注胶囊、科目学时统计、关键考试倒数看板、`.ics` 手机锁屏闹钟导出以及 `⌘K` 快捷动作中心。 |
 
-| 深色首页 | 问问工作台助手 |
+| 3D 实景夜色校园 | 问问工作台助手（`⌘J`） |
 |---|---|
-| ![深色主题的今日概览](screenshots/polyflow-desktop-dark.png) | ![助手根据渠道给出来源并建议新增待办](screenshots/polyflow-copilot.png) |
+| ![夜色下的 3D 香港理工大学校园与万家灯火](screenshots/polyu-3d-campus-night.png) | ![助手自动避开冲突定制今日学习日程](screenshots/polyflow-copilot-v2.png) |
+| **课件精读与 AI 自动出题** | **成绩同步与学期 GPA 自动算分** |
+| ![PDF、Word、PPT 工作台原位精读与自测闪卡](screenshots/polyflow-reader-quiz.png) | ![Canvas 真实出分同步、权重换算与目标等级倒推](screenshots/polyflow-grades-gpa.png) |
 | **邮件轻读工作台** | **手机端 PWA** |
 | ![邮件资料库与简报、翻译、问答工作区](screenshots/polyflow-mail-reader.png) | <img src="screenshots/polyflow-mobile.png" alt="手机首页与底部导航" width="240"> |
 
 [查看英文界面截图](screenshots/polyflow-inbox.png)
+
+## 让助手接着上次的进度帮你复习
+
+1. **保存学习记忆。** 按 `⌘J` 或 `Ctrl+J` 打开助手，输入「记住，我每次复习 25 分钟，先练错题」，或在自己发过的消息下点「记住这条」。选择学习目标、学习偏好或笔记，可关联一门课，确认后才保存。无需配置 DeepSeek 也能在「学习记忆」中新增、编辑和删除。
+2. **选择提问时可用的内容。** 每条记忆默认不分享。需要个性化建议时，勾选「允许发给 DeepSeek」。课件笔记和错题有单独的共享开关，默认也关闭。提问前可取消「提问时参考已授权的学习记忆」。「待办、日程与邮件」范围不读取学习记忆。
+3. **接着上次的练习提问。** 本地演示中，打开「课程资料」里的《第 8 讲：集成学习》，点「示例自测」可离线练习。配置好 DeepSeek 后，助手会按问题和课程选取相关的已授权记录。试着问「DS203 今晚只有 25 分钟，先复习什么？」
+
+**自测进度。** 每份课件的中英文题组分开保存。每种语言只保留当前题组和每题最近一次作答。重练会更新结果，「清空作答」保留题目，换新题会替换原题组并清空作答。
+
+**从作业找到课件。** 作业详情的「关联课件」优先列出同一课程中作业原文引用的资料。按作业内容与课件标题共同关键词推荐的资料会标为「建议阅读」，具体考查范围请核对老师的说明。
+
+**在首页查看提醒。** 「今日概览」的「学习提醒」最多显示两条，可点回作业、课件或错题。开启「截止提醒」后，工作台会根据已同步的记录提示临近截止事项，并在有上次记录可比较时提示日期变动。错题提醒独立显示。提醒仅在工作台内展示，无需向模型分享学习记录。
+
+私服版将记忆、课件笔记与自测进度保存在自己的服务器上，桌面版保存在本机。删除记忆或关闭共享后，旧对话里的文字仍会保留。可在助手中另行「清空对话」，这不会删除单独保存的学习记忆。[数据存储与模型请求说明](SECURITY.md)
 
 ## 选择数据来源
 
@@ -70,7 +128,7 @@ node server.mjs
 | Canvas Calendar Feed | Canvas 日历提供私人订阅地址 | 截止日期与课程活动；作业要求和文件仍需其他来源 |
 | Microsoft Graph | 学校允许委托授权 | 收件箱中旗标或高重要性的邮件 |
 | macOS 邮件与日历 | 已在 Apple 邮件或支持 AppleScript 的旧版 Outlook 中收信 | 本机邮件和重点标记，EventKit 提供日历日程 |
-| 私人服务器 Chrome | 准备常开的 Ubuntu 主机，在服务器的私人窗口登录学校 | Canvas 作业及可见模块课件、已筛选的 Outlook 重点邮件，以及邮件轻读的扫描与正文读取 |
+| 私人服务器 Chrome | 准备常开的 Ubuntu 主机，在服务器的私人窗口登录学校 | Canvas 作业及可见模块课件、自动筛选的 Outlook 旗标与高重要性邮件，以及邮件轻读的扫描与正文读取 |
 | Python 学校账号直连 | 在「连接与设置」或课件阅读弹窗填写统一认证账号（AES-256-GCM 本地加密保存） | 会话过期时由服务端 Python 自动完成 SAML / ADFS 重登并直连拉取解析 PDF、Word、PPT 课件 |
 
 本机浏览器桥接另需 Python 3 和 Chrome。运行以下命令，重启工作台后在「连接与设置」选择浏览器登录。macOS 系统邮件连接独立使用系统工具，首次读取需要授予自动化或日历权限。

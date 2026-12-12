@@ -10,6 +10,7 @@ Coordinates become metres around the main campus (x east, z south). Map data
 """
 
 import argparse
+import heapq
 import json
 import math
 import re
@@ -39,6 +40,14 @@ LAT0, LON0 = 22.30437, 114.17945          # centre of the main Hung Hom campus
 KX = 111320 * math.cos(math.radians(LAT0))
 KZ = 110574
 CAMPUS_WAYS = (40271698, 322833248)       # main campus and the Block Z site
+# At 17 Science Museum Road the university complex is outside the main campus boundary.
+# OSM way 121554924 marks the entire hotel site; these four ways are its built volumes.
+HOTEL_ICON_PARTS = {
+    186997755: "tower",
+    236028367: "residence",  # University House
+    236028374: "terrace",
+    236028379: "podium",
+}
 CENTER = (0.0, -40.0)                     # middle of the diorama in local metres
 RADIUS = 520.0
 CAMPUS_LEVEL, CITY_LEVEL = 4.0, 3.2
@@ -199,6 +208,94 @@ def clip_line(points, center, radius):
     return pieces
 
 
+def deck_height(tags):
+    """Height of a road deck from its OSM tags: 6.5 m a layer for bridges and flyovers, 0 on the ground."""
+    layer = number(tags.get("layer")) or 0
+    return max(1, layer) * 6.5 if tags.get("bridge") in ("yes", "viaduct") or layer > 0 else 0
+
+
+STREET, GRADE = 0.6, 0.08  # street level the roads are drawn at; steepest slope of a ramp
+
+
+def deck_profile(road_ways):
+    """Deck height along every raised road. Each deck keeps its layer's height, but slopes at about
+    8% down to where the network meets the street (so a slip road comes down to the road it joins)
+    and up to a taller deck it meets. Returns, per raised way, a function from a point on it to height."""
+    top, links, routes = {}, {}, {}
+    for way in road_ways:
+        height = deck_height(way["tags"])
+        if not height:
+            continue
+        nodes = [(node, local(point)) for node, point in zip(way.get("nodes", []), way.get("geometry", [])) if point]
+        routes[way["id"]] = nodes
+        for node, _ in nodes:
+            top[node] = max(top.get(node, 0), height)
+        for (a, pa), (b, pb) in zip(nodes, nodes[1:]):
+            links.setdefault(a, []).append((b, math.dist(pa, pb)))
+            links.setdefault(b, []).append((a, math.dist(pa, pb)))
+    street = {node for way in road_ways if not deck_height(way["tags"]) for node in way.get("nodes", []) if node in top}
+
+    down = {node: 0.0 for node in street}  # distance to the street along raised roads
+    queue = [(0.0, node) for node in street]
+    while queue:
+        run, node = heapq.heappop(queue)
+        if run > down[node]:
+            continue
+        for other, length in links.get(node, []):
+            if run + length < down.get(other, math.inf):
+                down[other] = run + length
+                heapq.heappush(queue, (run + length, other))
+    up = dict(top)  # the height a node must climb to for the tallest deck it leads to
+    queue = [(-height, node) for node, height in up.items()]
+    heapq.heapify(queue)
+    while queue:
+        height, node = heapq.heappop(queue)
+        if -height < up[node]:
+            continue
+        for other, length in links.get(node, []):
+            if -height - GRADE * length > up[other]:
+                up[other] = -height - GRADE * length
+                heapq.heappush(queue, (-up[other], other))
+
+    profiles = {}
+    for way_id, nodes in routes.items():
+        runs = [0.0]
+        for (_, a), (_, b) in zip(nodes, nodes[1:]):
+            runs.append(runs[-1] + math.dist(a, b))
+
+        def height_at(point, nodes=nodes, runs=runs):
+            best = None
+            for i in range(1, len(nodes)):
+                (ax, az), (bx, bz) = nodes[i - 1][1], nodes[i][1]
+                dx, dz = bx - ax, bz - az
+                length = math.hypot(dx, dz)
+                t = 0.0 if not length else max(0.0, min(1.0, ((point[0] - ax) * dx + (point[1] - az) * dz) / length ** 2))
+                gap = math.hypot(point[0] - ax - dx * t, point[1] - az - dz * t)
+                if best is None or gap < best[0]:
+                    best = (gap, i, t * length, (1 - t) * length)
+            _, i, a, b = best
+            p, q = nodes[i - 1][0], nodes[i][0]
+            climb = max(up[p] - GRADE * a, up[q] - GRADE * b)
+            reach = min(down.get(p, math.inf) + a, down.get(q, math.inf) + b)
+            return min(climb, STREET + GRADE * reach)
+
+        profiles[way_id] = height_at
+    return profiles
+
+
+def densify(points, height_at, tolerance=0.15, depth=4):
+    """Add midpoints where a deck's slope bends between two points, so straight segments carry it."""
+    out = [points[0]]
+    for a, b in zip(points, points[1:]):
+        def split(a, b, level):
+            mid = (round((a[0] + b[0]) / 2, 1), round((a[1] + b[1]) / 2, 1))
+            if level and math.dist(a, b) > 6 and abs(height_at(mid) - (height_at(a) + height_at(b)) / 2) > tolerance:
+                return split(a, mid, level - 1) + split(mid, b, level - 1)[1:]
+            return [a, b]
+        out += split(a, b, depth)[1:]
+    return out
+
+
 def campus_kind(tags, name_en):
     ref = tags.get("ref", "")
     if name_en.startswith("Core "):
@@ -296,6 +393,16 @@ def build(osm):
         shape = {"h": round(height, 1), "b": round(base, 1), "r": [flat(ring) for ring in record["rings"]]}
         if tags.get("roof:shape") == "skillion" and number(tags.get("roof:height")):
             shape["skillion"] = [round(number(tags.get("roof:direction")) or 0, 1), number(tags["roof:height"])]
+        element = record["element"]
+        hotel_part = HOTEL_ICON_PARTS.get(element["id"]) if element["type"] == "way" else None
+        if hotel_part:
+            if hotel_part == "tower":
+                # Architectural height and storeys: skyscrapercenter.com/building/wd/13241
+                shape.update(h=114.0, lv=28)
+            campus_out.append({"id": "hotel-icon", "kind": "hotel", "part": hotel_part, **shape,
+                               "en": "Hotel ICON · School of Hotel and Tourism Management",
+                               "zh": "唯港荟 · 酒店及旅游业管理学院"})
+            continue
         if not record["campus"]:
             city_out.append(shape)
             continue
@@ -335,15 +442,48 @@ def build(osm):
             area = {"t": kind, "r": [flat(ring) for ring in rings]}
             if kind == "pitch" and tags.get("sport"):
                 area["sport"] = tags["sport"]
+            if tags.get("alt_name:en") or tags.get("name:en"):  # University Square, the lawn by the library
+                area["n"] = tags.get("alt_name:en") or tags["name:en"]
             areas.append(area)
 
-    roads, rails, trees = [], [], []
+    roads, rails, trees, tall, walks = [], [], [], [], []
+    passages = {}  # footways through a building, by the nodes they start or end at
+    for element in elements:
+        tags = element.get("tags", {})
+        if (element["type"] == "way" and tags.get("highway") == "footway" and element.get("nodes")
+                and tags.get("tunnel") in ("yes", "building_passage")):
+            route = [local(p) for p in element.get("geometry", []) if p]
+            for node, path in ((element["nodes"][0], route), (element["nodes"][-1], route[::-1])):
+                passages.setdefault(node, path)
+    road_ways = [e for e in elements if e["type"] == "way" and e.get("tags", {}).get("highway") in ROAD_WIDTH
+                 and e["tags"].get("tunnel") not in ("yes", "building_passage") and e["tags"].get("covered") != "yes"
+                 and (number(e["tags"].get("layer")) or 0) >= 0]
+    profiles = deck_profile(road_ways)
     for element in elements:
         tags = element.get("tags", {})
         if element["type"] == "node" and tags.get("natural") == "tree":
-            point = local(element)
+            point, height = local(element), number(tags.get("height"))
             if math.dist(point, CENTER) <= RADIUS:
-                trees += point
+                if height and height >= 8:  # surveyed specimen trees (University Square's two 15 m rain trees)
+                    tall += [*point, round(height, 1)]
+                else:
+                    trees += point
+            continue
+        if (element["type"] == "way" and tags.get("highway") in ("footway", "pedestrian", "path")
+                and tags.get("bridge") in ("yes", "viaduct") and (number(tags.get("layer")) or 0) >= 1):
+            # Footbridges (天桥): the client draws the ones that actually cross a road.
+            points = simplify([local(p) for p in element.get("geometry", []) if p], False, 0.5)
+            for piece in clip_line(points, CENTER, RADIUS * 0.8):
+                if sum(math.dist(a, b) for a, b in zip(piece, piece[1:])) >= 8:
+                    walk = {"p": flat(piece), "layer": int(number(tags.get("layer")))}
+                    if tags.get("covered") == "yes":
+                        walk["covered"] = 1
+                    if number(tags.get("level")) is not None:  # the floor it connects at (Block Z's bridge: level 2)
+                        walk["level"] = number(tags.get("level"))
+                    through = next((passages[n] for n in (element["nodes"][0], element["nodes"][-1]) if n in passages), None)
+                    if through and len(through) > 1:  # where it carries on through a building (Block Z's gateway)
+                        walk["through"] = flat(simplify(through, False, 0.5))
+                    walks.append(walk)
             continue
         if element["type"] != "way" or tags.get("tunnel") in ("yes", "building_passage") or tags.get("covered") == "yes":
             continue
@@ -351,12 +491,22 @@ def build(osm):
         if layer < 0:
             continue
         points = simplify([local(p) for p in element.get("geometry", []) if p], False, 0.5)
+        # Closed pedestrian areas (including the FJ/GH court) are plazas. A
+        # raised strip of asphalt along the perimeter would block every doorway.
+        if tags.get("highway") == "pedestrian" and tags.get("area") == "yes":
+            continue
         if tags.get("highway") in ROAD_WIDTH:
-            raised = tags.get("bridge") in ("yes", "viaduct") or layer > 0
+            height, height_at = deck_height(tags), profiles.get(element["id"])
             for piece in clip_line(points, CENTER, RADIUS):
+                if height and height_at:
+                    piece = densify(piece, height_at)
                 road = {"w": ROAD_WIDTH[tags["highway"]], "p": flat(piece)}
-                if raised:
-                    road["y"] = round(max(1, layer) * 6.5, 1)
+                if height:
+                    road["y"] = round(height, 1)
+                    if height_at:
+                        heights = [round(height_at(point), 1) for point in piece]
+                        if any(abs(value - height) > 0.05 for value in heights):
+                            road["ys"] = heights  # a slip road or ramp: deck height at each point
                 roads.append(road)
         elif tags.get("railway") == "rail":
             for piece in clip_line(points, CENTER, RADIUS):
@@ -382,6 +532,8 @@ def build(osm):
         "roads": roads,
         "rails": rails,
         "trees": trees,
+        "tall": tall,
+        "walks": walks,
     }
 
 

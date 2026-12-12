@@ -1,9 +1,11 @@
+import { desktopContext } from "./server/desktop-context.mjs";
 import { encryptCredential, decryptCredential } from "./server/credential-crypto.mjs";
 import { ApiError, readJson, sendJson } from "./server/http.mjs";
 import { createServer } from "node:http";
 import { createMailReader, mockMailEnvelope } from "./server/mail-reader.mjs";
 import { createMaterialViewer, mockMaterialQuizEnvelope, mockMaterialSummaryEnvelope } from "./server/material-viewer.mjs";
 import { createGradebook } from "./server/gradebook.mjs";
+import { createCampusCheckins } from "./server/campus-checkins.mjs";
 import { createSchoolLogin } from "./server/school-login.mjs";
 import { createWorkspaceCopilot, mockCopilotEnvelope } from "./server/workspace-copilot.mjs";
 import { createTranslations } from "./server/translations.mjs";
@@ -43,57 +45,76 @@ function loadLocalEnv() {
   }
 }
 
-loadLocalEnv();
+const desktop = desktopContext;
+if (!desktop) loadLocalEnv();
+const appEnv = desktop ? {
+  POLYFLOW_PRIVATE_SERVER: "1", POLYFLOW_PUBLIC_ORIGIN: desktop.origin,
+  POLYFLOW_OWNER_PASSWORD: desktop.password, APP_INSTITUTION: "PolyU",
+  CANVAS_BASE_URL: desktop.canvasOrigin, DEEPSEEK_API_KEY: desktop.aiKey
+} : process.env;
 
 // The Vue UI lives in web/. Set POLYFLOW_UI=legacy to serve the original single-file UI instead.
-const PRIVATE_MODE = process.env.POLYFLOW_PRIVATE_SERVER === "1";
-const USE_LEGACY_UI = !PRIVATE_MODE && (process.env.POLYFLOW_UI === "legacy" || !existsSync(resolve(WEB_ROOT, "index.html")));
+const PRIVATE_MODE = appEnv.POLYFLOW_PRIVATE_SERVER === "1";
+const USE_LEGACY_UI = !PRIVATE_MODE && (appEnv.POLYFLOW_UI === "legacy" || !existsSync(resolve(WEB_ROOT, "index.html")));
 const STATIC_ROOT = USE_LEGACY_UI ? ROOT : WEB_ROOT;
 const legacyAssets = new Set(["/index.html", "/app.js", "/styles.css", "/sw.js", "/manifest.webmanifest", "/assets/app-icon.svg"]);
 
-const PORT = Number(process.env.PORT || 4173);
-const HOST = process.env.HOST || "127.0.0.1";
-const APP_VERSION = "1.0.0";
-const APP_NAME = process.env.APP_NAME || "PolyFlow";
-const APP_INSTITUTION = process.env.APP_INSTITUTION || "Your University";
-const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || "";
-const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || "deepseek-chat";
-const DEEPSEEK_BASE_URL = (process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(
+const PORT = Number(appEnv.PORT || 4173);
+const HOST = appEnv.HOST || "127.0.0.1";
+const APP_VERSION = desktop?.version || "1.0.0";
+const APP_NAME = appEnv.APP_NAME || "PolyFlow";
+const APP_INSTITUTION = appEnv.APP_INSTITUTION || "Your University";
+let DEEPSEEK_API_KEY = appEnv.DEEPSEEK_API_KEY || "";
+const DEEPSEEK_MODEL = appEnv.DEEPSEEK_MODEL || "deepseek-chat";
+const DEEPSEEK_BASE_URL = (appEnv.DEEPSEEK_BASE_URL || "https://api.deepseek.com").replace(
   /\/+$/,
   ""
 );
-const DEEPSEEK_MOCK = process.env.DEEPSEEK_MOCK === "1";
+const DEEPSEEK_MOCK = appEnv.DEEPSEEK_MOCK === "1";
 const deepseekStatus = { configured: Boolean(DEEPSEEK_API_KEY || DEEPSEEK_MOCK), model: DEEPSEEK_MODEL, mock: DEEPSEEK_MOCK };
-const CANVAS_BASE_URL = (process.env.CANVAS_BASE_URL || "https://canvas.example.edu").replace(
+const CANVAS_BASE_URL = (appEnv.CANVAS_BASE_URL || "https://canvas.example.edu").replace(
   /\/+$/,
   ""
 );
-const CANVAS_API_TOKEN = process.env.CANVAS_API_TOKEN || "";
-const DATA_ROOT = resolve(ROOT, ".data");
+const CANVAS_API_TOKEN = appEnv.CANVAS_API_TOKEN || "";
+const DATA_ROOT = desktop?.dataRoot ?? resolve(ROOT, ".data");
 const featureDirectory = PRIVATE_MODE ? resolve(DATA_ROOT, "private") : DATA_ROOT;
-const translations = createTranslations({ directory: featureDirectory, configured: deepseekStatus.configured, complete: callDeepSeek });
-const mailReader = createMailReader({ directory: featureDirectory, browserSocket: process.env.POLYFLOW_BROWSER_SOCKET, complete: callDeepSeek });
-const schoolLogin = createSchoolLogin({
+let translations = createTranslations({ directory: featureDirectory, configured: deepseekStatus.configured, complete: callDeepSeek });
+const mailReader = createMailReader({
+  directory: featureDirectory, browserSocket: appEnv.POLYFLOW_BROWSER_SOCKET, complete: callDeepSeek,
+  aiAvailable: () => deepseekStatus.configured,
+  ...(desktop && { browserRequest: (_socket, path, input) => {
+    if (!desktop.mail) throw new ApiError(409, "OUTLOOK_LOGIN_REQUIRED", "请先连接学校 Outlook。");
+    return desktop.mail.request(path, input);
+  } })
+});
+const schoolLogin = desktop ? null : createSchoolLogin({
   directory: featureDirectory,
   canvasBaseUrl: CANVAS_BASE_URL,
   getKey: getEncryptionKey
 });
 const materialViewer = createMaterialViewer({
+  desktop,
   directory: featureDirectory,
   privateMode: PRIVATE_MODE,
   canvasBaseUrl: CANVAS_BASE_URL,
   canvasToken: CANVAS_API_TOKEN,
-  browserSocket: process.env.POLYFLOW_BROWSER_SOCKET,
+  browserSocket: appEnv.POLYFLOW_BROWSER_SOCKET,
   schoolLogin,
   complete: callDeepSeek
 });
-const gradebook = createGradebook({ directory: featureDirectory, schoolLogin });
-const copilot = createWorkspaceCopilot({ directory: featureDirectory, privateMode: PRIVATE_MODE,
+const desktopCredential = desktop && { baseUrl: CANVAS_BASE_URL, fetch: desktop.fetchCanvas };
+const gradebook = createGradebook({ directory: featureDirectory, schoolLogin: desktop ? {
+  fetchGrades: () => desktop.fetchGrades(path => canvasList(path, desktopCredential))
+} : schoolLogin });
+const copilot = createWorkspaceCopilot({ directory: featureDirectory, privateMode: PRIVATE_MODE, desktop: !!desktop,
   canvasBaseUrl: CANVAS_BASE_URL, getKey: getEncryptionKey, complete: callDeepSeek });
+const campusCheckins = createCampusCheckins({ directory: featureDirectory });
 async function handleFeatures(req, res, path, options) {
   if (path === "/api/translations" || path === "/api/ai/translate-batch") await translations.handle(req, res, path);
   else if (path === "/api/gradebook" || path === "/api/gradebook/sync-canvas") await gradebook.handle(req, res, path);
   else if (path === "/api/school-login") await schoolLogin.handle(req, res, path);
+  else if (path.startsWith("/api/campus/")) await campusCheckins.handle(req, res, path);
   else if (path.startsWith("/api/mail-reader/")) await mailReader.handle(req, res, path);
   else if (path.startsWith("/api/materials/")) await materialViewer.handle(req, res, path, { ...options, localMaterials: undefined });
   else if (path.startsWith("/api/copilot/")) await copilot.handle(req, res, path, options);
@@ -101,30 +122,49 @@ async function handleFeatures(req, res, path, options) {
   return true;
 }
 const privateRouter = PRIVATE_MODE && createPrivateServer({
+  desktop: desktop && {
+    ...desktop,
+    async setAiKey(key) {
+      await desktop.saveAiKey(key);
+      DEEPSEEK_API_KEY = key;
+      deepseekStatus.configured = Boolean(key);
+      translations = createTranslations({ directory: featureDirectory, configured: Boolean(key), complete: callDeepSeek });
+    },
+    async syncCanvas() {
+      const account = await canvasFetch("/api/v1/users/self", desktopCredential);
+      if (!/^[1-9]\d*$/.test(String(account?.id))) throw new ApiError(401, "CANVAS_BROWSER_LOGIN_REQUIRED", "请重新登录学校 Canvas。");
+      const data = await syncCanvasData(desktopCredential);
+      data.sourceAccountKey = createHash("sha256").update(CANVAS_BASE_URL + "/" + account.id).digest("hex");
+      data.unavailableCourseIds = data.unavailable.assignments;
+      data.unavailableMaterialCourseIds = data.unavailable.materials;
+      return data;
+    }
+  },
+  browserSocket: desktop ? null : appEnv.POLYFLOW_BROWSER_SOCKET,
   dataRoot: DATA_ROOT, appName: APP_NAME, appVersion: APP_VERSION, institution: APP_INSTITUTION, canvasBaseUrl: CANVAS_BASE_URL,
-  origin: process.env.POLYFLOW_PUBLIC_ORIGIN, password: process.env.POLYFLOW_OWNER_PASSWORD, syncKey: process.env.POLYFLOW_SYNC_KEY,
+  origin: appEnv.POLYFLOW_PUBLIC_ORIGIN, password: appEnv.POLYFLOW_OWNER_PASSWORD, syncKey: appEnv.POLYFLOW_SYNC_KEY,
   getKey: getEncryptionKey, canvasToken: CANVAS_API_TOKEN, schoolLogin,
   ai: { status: deepseekStatus, handle: handleAi, handleFeatures },
   fetchCanvasToken: async (previous, token) => reconcileCanvasSync(await syncCanvasData({ baseUrl: CANVAS_BASE_URL, token }), previous)
 });
 const CREDENTIAL_ROOT = resolve(DATA_ROOT, "credentials");
 const CANVAS_BRIDGE_ENABLED =
-  process.env.CANVAS_BRIDGE_ENABLED === undefined
+  appEnv.CANVAS_BRIDGE_ENABLED === undefined
     ? HOST === "127.0.0.1"
-    : process.env.CANVAS_BRIDGE_ENABLED === "1";
+    : appEnv.CANVAS_BRIDGE_ENABLED === "1";
 const bundledPython = resolve(ROOT, ".venv/bin/python");
-const PYTHON_BIN = process.env.PYTHON_BIN || (existsSync(bundledPython) ? bundledPython : "python3");
+const PYTHON_BIN = appEnv.PYTHON_BIN || (existsSync(bundledPython) ? bundledPython : "python3");
 const CANVAS_BRIDGE_SCRIPT = resolve(ROOT, "bridge", "canvas_bridge.py");
 const CANVAS_BRIDGE_MARKER = resolve(DATA_ROOT, "canvas-bridge.json");
 const CANVAS_CACHE_TTL_MS = 5 * 60 * 1000;
 const IS_LOOPBACK = ["127.0.0.1", "localhost", "::1"].includes(HOST);
-const OUTLOOK_BASE_URL = (process.env.OUTLOOK_BASE_URL || "https://outlook.office.com").replace(/\/+$/, "");
+const OUTLOOK_BASE_URL = (appEnv.OUTLOOK_BASE_URL || "https://outlook.office.com").replace(/\/+$/, "");
 const OUTLOOK_BRIDGE_ENABLED =
-  process.env.OUTLOOK_BRIDGE_ENABLED === undefined ? IS_LOOPBACK : process.env.OUTLOOK_BRIDGE_ENABLED === "1";
+  appEnv.OUTLOOK_BRIDGE_ENABLED === undefined ? IS_LOOPBACK : appEnv.OUTLOOK_BRIDGE_ENABLED === "1";
 const OUTLOOK_LOCAL_ENABLED =
-  process.env.OUTLOOK_LOCAL_ENABLED === undefined
+  appEnv.OUTLOOK_LOCAL_ENABLED === undefined
     ? IS_LOOPBACK && process.platform === "darwin"
-    : process.env.OUTLOOK_LOCAL_ENABLED === "1" && process.platform === "darwin";
+    : appEnv.OUTLOOK_LOCAL_ENABLED === "1" && process.platform === "darwin";
 const OUTLOOK_BRIDGE_SCRIPT = resolve(ROOT, "bridge", "outlook_bridge.py");
 const MAC_MAIL_SCRIPT = resolve(ROOT, "bridge", "mac_mail.js");
 const OUTLOOK_BRIDGE_MARKER = resolve(DATA_ROOT, "outlook-bridge.json");
@@ -142,6 +182,7 @@ const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".wasm": "application/wasm",
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json; charset=utf-8",
@@ -150,6 +191,7 @@ const MIME_TYPES = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
   ".ico": "image/x-icon"
 };
 
@@ -204,6 +246,7 @@ function ensureSessionId(request, response) {
 }
 
 async function getEncryptionKey() {
+  if (desktop) return desktop.getKey();
   if (masterKeyPromise) return masterKeyPromise;
   masterKeyPromise = (async () => {
     const configured = process.env.APP_ENCRYPTION_KEY?.trim();
@@ -665,14 +708,14 @@ async function callDeepSeek(messages, options = {}) {
     throw new ApiError(
       503,
       "NOT_CONFIGURED",
-      "DeepSeek API Key 尚未配置。请在服务器设置 DEEPSEEK_API_KEY 后重启。"
+      desktop ? "请在连接与设置里添加自己的 DeepSeek 密钥。" : "DeepSeek API Key 尚未配置。请在服务器设置 DEEPSEEK_API_KEY 后重启。"
     );
   }
 
   let response;
   try {
     response = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers: {
         authorization: `Bearer ${DEEPSEEK_API_KEY}`,
         "content-type": "application/json"
@@ -809,6 +852,7 @@ function normalizeCanvasBaseUrl(value) {
 }
 
 async function canvasResponse(url, credential) {
+  if (credential?.fetch) return credential.fetch(url);
   if (!credential?.token) {
     throw new ApiError(
       503,
@@ -857,7 +901,7 @@ async function canvasList(path, credential) {
   const seen = new Set();
   const items = [];
   while (url) {
-    if (url.origin !== origin || url.username || url.password || seen.has(url.href)) {
+    if (url.origin !== origin || url.username || url.password || seen.has(url.href) || seen.size >= 100) {
       throw new ApiError(502, "CANVAS_PAGINATION_ERROR", "Canvas 返回的分页地址无效。");
     }
     seen.add(url.href);
@@ -885,6 +929,44 @@ async function mapWithConcurrency(items, limit, mapper) {
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results;
+}
+
+// Match Canvas links against the module list already returned for this course.
+// Never fetch a link from assignment HTML or keep its query, tokens or markup.
+function canvasReadingIndex(baseUrl) {
+  const origin = new URL(baseUrl).origin;
+  const paths = new Map();
+  function pathOf(courseId, href) {
+    if (typeof href !== "string" || !href || href.length > 3500) return "";
+    try {
+      const url = new URL(href, origin);
+      if (url.origin !== origin || url.username || url.password) return "";
+      const match = /^\/courses\/(\d+)\/(files\/\d+|modules\/items\/\d+|pages\/[\w.-]+)(?:\/download)?\/?$/.exec(url.pathname);
+      return match && match[1] === courseId ? courseId + "/" + match[2] : "";
+    } catch { return ""; }
+  }
+  return {
+    index(courseId, item, id) {
+      if (!["File", "Page"].includes(item.type)) return;
+      const links = [item.html_url, "/courses/" + courseId + "/modules/items/" + item.id];
+      if (item.type === "File" && item.content_id) links.push("/courses/" + courseId + "/files/" + item.content_id);
+      for (const href of links) {
+        const path = pathOf(courseId, href);
+        if (path && !paths.has(path)) paths.set(path, id);
+      }
+    },
+    references(courseId, html) {
+      const ids = new Set();
+      if (typeof html === "string") {
+        for (const match of html.slice(0, 50000).matchAll(/<a\s[^>]*?\bhref\s*=\s*["']([^"'<>]+)["']/gi)) {
+          const id = paths.get(pathOf(courseId, match[1]));
+          if (id) ids.add(id);
+          if (ids.size === 20) break;
+        }
+      }
+      return [...ids];
+    }
+  };
 }
 
 async function syncCanvasData(credential) {
@@ -1014,6 +1096,7 @@ async function syncCanvasData(credential) {
   });
 
   const normalizedMaterials = [];
+  const reading = canvasReadingIndex(credential.baseUrl);
   const typeMap = {
     File: { type: "FILE", icon: "file" },
     Page: { type: "PAGE", icon: "book" },
@@ -1029,8 +1112,10 @@ async function syncCanvasData(credential) {
       for (const item of Array.isArray(module.items) ? module.items : []) {
         if (!item?.title || item.type === "SubHeader") continue;
         const display = typeMap[item.type] || { type: item.type?.toUpperCase() || "ITEM", icon: "book" };
+        const id = `canvas-material-${course.id}-${item.id}`;
+        reading.index(course.id, item, id);
         normalizedMaterials.push({
-          id: `canvas-material-${course.id}-${item.id}`,
+          id,
           courseId: course.id,
           moduleId: String(module.id),
           course: course.name,
@@ -1040,8 +1125,10 @@ async function syncCanvasData(credential) {
           color: colors[normalizedMaterials.length % colors.length],
           meta: `${module.name || "课程模块"} · Canvas`,
           updated: "来自 Canvas",
+          // Resolve desktop files through their module item so Canvas also
+          // checks access when html_url points at an alternate file preview.
           source:
-            item.html_url ||
+            ((!desktop || !["File", "Page"].includes(item.type)) && item.html_url) ||
             `${credential.baseUrl}/courses/${course.id}/modules/items/${item.id}`,
           live: true
         });
@@ -1049,6 +1136,10 @@ async function syncCanvasData(credential) {
     }
   }
 
+  normalizedAssignments.forEach((row, index) => {
+    const ids = reading.references(row.courseId, assignmentCandidates[index].assignment.description);
+    if (ids.length) row.materialIds = ids;
+  });
   return {
     fetchedAt: new Date().toISOString(),
     courses: activeCourses,
@@ -1324,7 +1415,8 @@ async function handleApi(request, response, requestUrl) {
         name: APP_NAME,
         institution: APP_INSTITUTION,
         version: APP_VERSION,
-        deployment: "self-hosted"
+        deployment: "self-hosted",
+        browserEnabled: Boolean(appEnv.POLYFLOW_BROWSER_SOCKET)
       },
       deepseek: { ...deepseekStatus, provider: "DeepSeek" },
       canvas: {
@@ -1451,7 +1543,8 @@ async function serveStatic(request, response, pathname) {
   }
   let content = await readFile(filePath);
   if (PRIVATE_MODE && filePath === resolve(WEB_ROOT, "index.html")) {
-    content = Buffer.from(content.toString("utf8").replace('data-deployment="local"', 'data-deployment="private"'));
+    const flags = desktop ? 'data-deployment="private" data-desktop="true" data-inline-login="true"' : 'data-deployment="private"';
+    content = Buffer.from(content.toString("utf8").replace('data-deployment="local"', flags));
   }
   const extension = extname(filePath).toLowerCase();
   response.writeHead(200, {
@@ -1468,7 +1561,7 @@ async function serveStatic(request, response, pathname) {
   response.end(request.method === "HEAD" ? undefined : content);
 }
 
-const server = createServer(async (request, response) => {
+export async function handleRequest(request, response) {
   try {
     const url = new URL(request.url || "/", "http://localhost");
     if (privateRouter && await privateRouter(request, response, url)) return;
@@ -1492,15 +1585,18 @@ const server = createServer(async (request, response) => {
       message: "服务器暂时无法处理请求。"
     });
   }
-});
+}
 
-server.listen(PORT, HOST, () => {
-  const displayHost = HOST === "0.0.0.0" ? "127.0.0.1" : HOST;
-  console.log(`${APP_NAME} is running at http://${displayHost}:${server.address().port}`);
-  console.log(`UI: ${USE_LEGACY_UI ? "legacy (index.html)" : "Vue (web/)"}`);
-  console.log(
-    DEEPSEEK_API_KEY || DEEPSEEK_MOCK
-      ? `DeepSeek: ${DEEPSEEK_MOCK ? "mock mode" : DEEPSEEK_MODEL}`
-      : "DeepSeek: not configured (set DEEPSEEK_API_KEY to enable)"
-  );
-});
+if (!desktop) {
+  const server = createServer(handleRequest);
+  server.listen(PORT, HOST, () => {
+    const displayHost = HOST === "0.0.0.0" ? "127.0.0.1" : HOST;
+    console.log(`${APP_NAME} is running at http://${displayHost}:${server.address().port}`);
+    console.log(`UI: ${USE_LEGACY_UI ? "legacy (index.html)" : "Vue (web/)"}`);
+    console.log(
+      DEEPSEEK_API_KEY || DEEPSEEK_MOCK
+        ? `DeepSeek: ${DEEPSEEK_MOCK ? "mock mode" : DEEPSEEK_MODEL}`
+        : "DeepSeek: not configured (set DEEPSEEK_API_KEY to enable)"
+    );
+  });
+}

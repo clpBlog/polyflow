@@ -1,0 +1,30 @@
+.campus-sky {
+  --sky-zenith: #6caeed;
+  --sky-air: #9cd1f5;
+  --sky-horizon: #d9edf8;
+  --sky-base: #c2dce6;
+  --sky-clouds: .65;
+  background: linear-gradient(180deg, var(--sky-zenith), var(--sky-air) 27%, var(--sky-horizon) 53%, var(--sky-base));
+}
+/* The transparent overview canvas lets the edge of the map dissolve into the sky.
+   On the lawn the scene draws its own sky dome from the player's eye position. */
+.campus-sky[data-mode="overview"]::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 49%; pointer-events: none;
+  background: url("../assets/sky-clouds.webp") center top / auto 100% repeat-x; opacity: var(--sky-clouds);
+}
+.campus-sky[data-weather="rain"] {
+  --sky-zenith: #667f98; --sky-air: #91aabb; --sky-horizon: #bbccd4; --sky-base: #9fb2ba; --sky-clouds: .25;
+}
+.campus-sky[data-weather="snow"] {
+  --sky-zenith: #a8bcd2; --sky-air: #c7d9e8; --sky-horizon: #edf4f7; --sky-base: #d4e0e9; --sky-clouds: .41;
+}
+.campus-sky[data-mode]:not([data-mode="overview"]) { background: var(--sky-horizon); }
+.campus-sky[data-night="true"] {
+  --sky-zenith: #0c1936; --sky-air: #203758; --sky-horizon: #435674; --sky-base: #25394c; --sky-clouds: .075;
+}
+.campus-sky[data-night="true"][data-weather="rain"] {
+  --sky-zenith: #111b2a; --sky-air: #263447; --sky-horizon: #394758; --sky-base: #222f3e; --sky-clouds: .05;
+}
+.campus-sky[data-night="true"][data-weather="snow"] {
+  --sky-zenith: #24314c; --sky-air: #384a66; --sky-horizon: #627389; --sky-base: #3d4b60; --sky-clouds: .13;
+}

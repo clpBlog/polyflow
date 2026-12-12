@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#211b1c">
+<title>一砖一瓦皆故事 · 理大建筑与捐赠人 3D 巡礼广告片</title>
+<meta name="description" content="沿着香港理工大学红磡校园的三维建筑，阅读楼名背后的人与故事。">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<style>
+:root{color-scheme:dark;--sans:"Inter",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;--serif:"Baskerville","Iowan Old Style","Songti SC","STSong",Georgia,serif;--mono:"SFMono-Regular","IBM Plex Mono",Menlo,Consolas,monospace;--ivory:#f7eedc;--muted:#c2b3a4;--gold:#e1b782;--line:#65504c}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#141113;color:var(--ivory);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body{min-height:100svh;display:grid;place-items:center}
+button,select,input{font:inherit}
+button,select{color:inherit}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #ffcf83;outline-offset:3px}
+button{cursor:pointer}
+#surface{position:relative;width:min(100vw,177.77778svh);aspect-ratio:16/9;container-type:inline-size}
+#clip{position:absolute;inset:0;overflow:hidden;background:#2a2021}
+#stage{position:absolute;top:0;left:0;width:1600px;height:900px;transform-origin:top left}
+#composition{position:absolute;inset:0 0 147px;overflow:hidden;isolation:isolate;background:linear-gradient(120deg,#5b4b42,#35282b 55%,#26191f)}
+#campus{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:saturate(.91) contrast(1.04)}
+#campus-plan{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scrim{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 39%,rgba(40,25,26,.14) 50%,#39262b 77%,#291e23),linear-gradient(180deg,rgba(20,14,17,.69),rgba(25,18,18,.22) 20%,transparent 38%,transparent 72%,rgba(22,16,19,.83)),linear-gradient(90deg,rgba(21,16,18,.23),transparent 22%)}
+.scrim::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 95% 60%,rgba(190,133,93,.17),transparent 48%)}
+.mast{position:absolute;top:25px;left:50px;right:48px;display:flex;align-items:center;justify-content:space-between;height:47px;border-bottom:1px solid #fff4dc50;padding-bottom:16px}
+.brand,.conditions,.place,.reel{display:flex;align-items:center}
+.brand{gap:11px;text-shadow:0 1px 8px #0005}.brand canvas{width:28px;height:28px}.brand b{font-size:19px;font-weight:650;letter-spacing:.035em}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.conditions{gap:12px;font-size:13px;color:#e8dac9;letter-spacing:.075em}
+.conditions i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px #d8ad70}
+#filmTitle{position:absolute;left:52px;top:103px;text-shadow:0 2px 28px #1e1114b8;pointer-events:none}
+#filmTitle h1{font-family:var(--serif);font-weight:550;font-size:58px;letter-spacing:.035em;line-height:1.14;margin:0 0 4px}
+#filmTitle p{font-family:var(--serif);font-size:32px;line-height:1.1;font-style:italic;margin:0;color:#f0d8b6}
+html[lang=en] #filmTitle h1{font-weight:400;letter-spacing:-.045em;font-size:65px}
+html[lang=en] #filmTitle p{font-size:26px;letter-spacing:.08em;font-style:normal}
+#locator{position:absolute;display:flex;align-items:center;gap:7px;transform:translate(-5px,-50%);color:#fff8df;pointer-events:none;filter:drop-shadow(0 1px 3px #251411);font:600 14px var(--mono)}
+#locator i{width:10px;height:10px;background:#fff1cc;border:2px solid #7e4028;border-radius:50%;box-shadow:0 0 0 3px #fff2da99}
+#locator.high{align-items:flex-start}
+#locator[hidden]{display:none}
+#locator.high b{transform:translateY(14px)}
+#locator b{background:#342127e8;border:1px solid #f5d9ab;border-radius:3px;padding:4px 8px;font-weight:500}
+.scenefoot{position:absolute;z-index:2;bottom:25px;left:50px;width:810px;display:flex;align-items:flex-end;justify-content:space-between;font-size:13px;color:#f0e4d6}
+.caption{position:absolute;bottom:62px;left:50px;max-width:750px;margin:0;border-left:2px solid #e6bb85;padding:2px 0 2px 14px;color:#fff1d9;text-shadow:0 1px 4px #1b1112,0 2px 18px #120c0f;font:500 22px/1.46 var(--serif);text-wrap:balance}
+.place{gap:13px}.reel{gap:7px;color:var(--gold);font-size:16px}.place-name{padding-left:15px;border-left:1px solid #e5cdb59e}
+.credit{color:#f2e6d9;font-size:12px;text-underline-offset:3px}
+#deck{position:absolute;width:552px;height:553px;right:122px;top:calc(50% - 243px);perspective:1350px;pointer-events:none}
+.sheet{position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;padding:23px 33px 19px;border:1px solid #e0d5c0;border-radius:6px 17px 6px 6px;background:linear-gradient(112deg,#fffbf0 0%,#f6efdf 57%,#eadfcb 100%);color:#342923;box-shadow:0 13px 25px -10px #160c1188,0 33px 62px -32px #0d0714aa;transform-origin:70% 75%;backface-visibility:hidden;will-change:transform,opacity}
+.sheet::before{content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--accent)}
+.sheet::after{content:"";position:absolute;right:0;top:19px;bottom:19px;width:4px;background:var(--accent);opacity:.68}
+.spine{position:absolute;right:7px;top:49px;writing-mode:vertical-rl;color:#645446;font:13px var(--sans);letter-spacing:.045em;opacity:var(--edge,0)}
+.sheet-top{display:flex;justify-content:space-between;align-items:center;color:#65574c;font:13px var(--mono);letter-spacing:.06em}
+.sheet-top .category{font:600 14px var(--sans);color:var(--accent);letter-spacing:.04em}
+.identity{position:relative;height:103px;flex:none;display:flex;align-items:center;gap:15px;border-bottom:1px solid #b5a58f;margin-bottom:14px}
+.code{display:inline-flex;align-items:baseline;white-space:nowrap;font:italic 81px/.98 var(--serif);color:var(--accent);letter-spacing:-.06em;max-width:290px}
+.etch{margin-left:auto;width:170px;height:96px;object-fit:contain}
+.sheet h2{font:600 43px/1.08 var(--serif);letter-spacing:-.035em;text-wrap:balance;margin:0 0 4px}
+.sheet h2.long{font-size:33px}
+.sheet .other-name{font:italic 20px/1.22 var(--serif);color:#776353;overflow-wrap:anywhere}
+.sheet .plate{border-left:3px solid var(--accent);padding:0 0 0 13px;margin:14px 0 9px}
+.patron{font-size:19px;line-height:1.2;font-weight:650;color:#3a2924}
+.role{display:block;color:#735d51;margin:4px 0 0;font-size:13px;line-height:1.24}
+.story{flex:1;min-height:0;color:#514238;font-size:18px;line-height:1.56;display:flex;flex-direction:column;justify-content:center;gap:.36em}
+.story p{margin:0}
+.features{border-top:1px solid #beae97;margin-top:10px;padding-top:11px;display:flex;align-items:center;gap:15px;flex-wrap:wrap;color:#53463b;font-size:14px;line-height:1.15}
+.features span{display:inline-flex;align-items:center;gap:6px}
+.features span::before{content:"";width:5px;height:5px;transform:rotate(45deg);background:var(--accent)}
+html[lang=en] .sheet h2{font-weight:500;font-size:42px}
+html[lang=en] .sheet h2.long{font-size:31px}
+html[lang=en] .other-name{font:16px/1.2 var(--serif);letter-spacing:.06em}
+html[lang=en] .story{font-size:17px;line-height:1.38}
+html[lang=en] .role{font-size:14px}
+#endplate{position:absolute;inset:0;display:grid;align-content:center;justify-content:center;text-align:center;background:rgba(30,21,25,.78);opacity:0;visibility:hidden;pointer-events:none}
+#endplate strong{font:500 84px/1.3 var(--serif);letter-spacing:-.025em}
+#endplate em{margin-top:2px;font:italic 40px/1.3 var(--serif);color:var(--gold)}
+#endplate p{margin-top:28px;font-size:19px;letter-spacing:.12em}
+#console{position:absolute;bottom:0;left:0;width:100%;height:16.34%;background:linear-gradient(110deg,#322729,#211c20);display:flex;flex-direction:column;justify-content:center;gap:.72cqw;padding:0 3.12cqw;border-top:1px solid #614c48}
+.control-row,.transport,.settings,.option,.strip{display:flex;align-items:center}
+.control-row{gap:1.15cqw}
+.transport,.settings{gap:.46cqw;flex:none}
+.action,.option,.language{display:inline-flex;align-items:center;justify-content:center;height:2.65cqw;border:1px solid #715c57;background:#392e31;border-radius:100px;font-size:.91cqw;font-weight:550;line-height:1}
+.action{width:2.65cqw;padding:0}
+button:hover,.option:focus-within{background:#534043;border-color:#ba9c88}
+#play{background:#edc99a;border-color:#f5d4a6;color:#332422}
+.glyph{width:1.12cqw;height:1.12cqw;display:block;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#play .glyph{stroke-width:2.5}
+#time{flex:none;color:#ddcfc1;letter-spacing:.02em;font-size:.81cqw}
+#progress{--elapsed:0%;appearance:none;min-width:20px;flex:1;height:2.65cqw;margin:0;background:transparent;cursor:pointer}
+#progress::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,#ddb185 var(--elapsed),#715b55 var(--elapsed))}
+#progress::-moz-range-track{height:3px;background:#715b55}
+#progress::-moz-range-progress{height:3px;background:#ddb185}
+#progress::-webkit-slider-thumb{appearance:none;background:#f4ddba;width:.65cqw;height:.65cqw;border-radius:100%;margin-top:calc(1.5px - .325cqw)}
+#progress::-moz-range-thumb{background:#f4ddba;width:.65cqw;height:.65cqw;border:0;border-radius:100%}
+.option{position:relative;gap:.42cqw;padding:0 .86cqw;white-space:nowrap}
+.option select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;color-scheme:dark}
+.option .chev{font-size:.78em;color:#c6afa0}
+.language{min-width:3.22cqw;padding:0 .85cqw}
+.settings a{color:inherit;text-decoration:none}
+.settings a:hover{border-color:#ba9c88}
+#leave-recording{display:none;position:absolute;inset:0;border:0;background:transparent;color:transparent;cursor:none}
+#surface.recording #leave-recording{display:block}
+#leave-recording:focus-visible{outline:2px solid #ffcf83;outline-offset:-4px}
+.strip{gap:.44cqw;overflow:auto;scrollbar-width:thin;scrollbar-color:#7c635a transparent;overscroll-behavior-x:contain;touch-action:pan-x;padding:.2cqw .1cqw .36cqw}
+.thumb{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:.25cqw;flex:0 0 5.74cqw;height:3.1cqw;border:1px solid #67534e;border-radius:4px;background:linear-gradient(130deg,#493a39,#2e282c);padding:0 .49cqw;color:#e3d2be}
+.thumb img{width:55%;height:87%;object-fit:contain;filter:saturate(.68);order:1}
+.thumb b{position:relative;z-index:1;font:600 .82cqw var(--mono);letter-spacing:-.04em}
+.thumb[aria-current=true]{border-color:#ecc69a;background:linear-gradient(120deg,#685047,#463436);color:#fff0d0}
+.thumb[aria-current=true]::after{content:"";position:absolute;inset:auto 0 0;height:2px;background:#e7bd8a}
+#phone-reader{display:none}
+#notice{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:#302529;padding:35px;text-align:center;font:20px/1.7 var(--sans)}
+#notice[hidden]{display:none}
+#surface.export #console{display:none}
+#surface.export #composition{bottom:0}
+#surface.export #deck{height:605px;top:calc(50% - 270px);transform:translateZ(0);will-change:transform}
+#surface.export .sheet{padding:27px 35px 24px}
+#surface.export .identity{height:116px}
+#surface.export .story{font-size:19px}
+#surface.export .mast{top:32px}
+#surface.export .scenefoot{bottom:36px}
+@media(max-width:700px) and (orientation:portrait){
+ body{display:block}
+ #surface{width:100%;height:56.25vw;margin-top:max(0px,env(safe-area-inset-top))}
+ #composition{bottom:0}
+ #deck{top:calc(50% - 255px)}
+ #console{position:relative;top:100%;bottom:auto;height:auto;gap:10px;padding:14px 12px 10px}
+ .control-row{gap:9px;display:grid;grid-template-columns:auto auto 1fr}
+ .transport,.settings{gap:6px}.settings{grid-column:1/-1;order:3}
+ .settings{flex-wrap:wrap}
+ .action,.option,.language{height:38px;font-size:13px}.action{width:38px}
+ .glyph{width:16px;height:16px}.option{gap:6px;padding:0 12px}.language{min-width:42px}
+ #time{font-size:11px}#progress{width:100%;height:35px}
+ #progress::-webkit-slider-thumb{width:10px;height:10px;margin-top:-3.5px}
+ #progress::-moz-range-thumb{width:10px;height:10px}
+ .strip{gap:6px;padding:3px 2px 7px}.thumb{flex-basis:72px;height:41px;padding:0 6px}.thumb b{font-size:11px}
+ #phone-reader{position:relative;top:100%;display:block;padding:18px 18px 30px;background:#f4ecde;color:#44382f;font-size:15px;line-height:1.65}
+ #phone-reader summary{cursor:pointer;font-weight:650;color:#713e35}
+ #phone-reader .mobile-name{font:550 29px/1.25 var(--serif);margin:10px 0 3px}
+ #phone-reader .mobile-other{font:italic 18px/1.35 var(--serif);color:#705c52}
+ #phone-reader .mobile-donor{font-weight:600;color:#745044;margin:5px 0}
+ #phone-reader .mobile-role{font-size:13px;color:#705c52}
+ #phone-reader .mobile-highlights{font-size:13px;display:flex;gap:11px;flex-wrap:wrap;border-top:1px solid #c4b5a1;padding-top:9px}
+ #phone-reader .mobile-highlights span::before{content:"◆";font-size:9px;color:#926348;margin-right:5px}
+ #phone-reader p{margin:8px 0}
+ #surface.export #phone-reader{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+#surface.portrait{width:min(100vw,56.25svh);height:auto;aspect-ratio:9/16;margin:auto}
+body:has(#surface.portrait){display:grid;place-items:center}
+#surface.portrait #stage{width:900px;height:1600px}
+#surface.portrait #deck{width:738px;height:694px;top:660px;left:57px;right:auto}
+#surface.portrait .scrim{background:linear-gradient(to bottom,#21191de6 0%,#25181e44 16%,transparent 30%,#261c2080 50%,#271d20 90%)}
+#surface.portrait .scenefoot{left:45px;right:45px;width:auto}
+#surface.portrait .caption{bottom:90px;right:45px}
+#surface.portrait .sheet h2{font-size:48px}
+#surface.portrait .sheet h2.long{font-size:37px}
+#surface.portrait .patron{font-size:25px}
+#surface.portrait .sheet .role{font-size:19px}
+#surface.portrait .story{font-size:28px;line-height:1.45}
+#surface.portrait .features{font-size:18px}
+</style>
+</head>
+<body>
+<main id="surface">
+ <div id="clip"><div id="stage"><section id="composition" aria-label="香港理工大学建筑巡礼">
+  <canvas id="campus" aria-hidden="true"></canvas><canvas id="campus-plan" hidden aria-hidden="true"></canvas><div class="scrim"></div>
+  <header class="mast"><div class="brand"><canvas id="seal" width="90" height="90" aria-hidden="true"></canvas><b id="university">香港理工大学</b></div><div class="conditions mono"><i></i><span id="sky-name"></span></div></header>
+  <div id="filmTitle"><h1 id="title-main">一砖一瓦皆故事</h1><p id="title-sub" lang="en">Every Brick, a Story</p></div>
+  <div id="locator" aria-hidden="true"><i></i><b></b></div>
+  <div id="deck" aria-label="建筑捐赠人卡片"></div>
+  <p id="caption" class="caption"></p>
+  <footer class="scenefoot"><div class="place"><div class="reel mono"><span id="counter"></span></div><span id="location" class="place-name">香港 · 红磡校园</span></div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+  <div id="endplate" aria-hidden="true"><strong></strong><em></em><p></p></div>
+ </section></div></div>
+ <section id="console" aria-label="影片控制">
+  <div class="control-row"><div class="transport">
+   <button class="action" id="prev" type="button"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg></button>
+   <button class="action" id="play" type="button"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path/></svg></button>
+   <button class="action" id="next" type="button"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg></button>
+  </div><span id="time" class="mono"></span><input id="progress" type="range" min="0" step=".01" value="0">
+  <div class="settings">
+   <a id="home" class="language" href="./">影集首页</a>
+   <label class="option"><span id="aspect-label"></span><span class="chev">▾</span><select id="aspect"></select></label>
+   <button id="record" class="language" type="button" title="点击画面或按 Esc 退出">纯净录屏</button>
+   <label class="option"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.5 3.5 5 5m10 10 1.5 1.5m0-13L15 5M5 15l-1.5 1.5"/></svg><span id="light-label"></span><span class="chev">▾</span><select id="light"></select></label>
+   <label class="option"><svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 3.3C8.8 2.7 3 5.2 4.1 11.2c.6 3.2 3.6 4.9 6.7 3.8 4.4-1.6 3.7-7 5.7-11.7ZM3 17c2-4 4.5-6.7 8.6-9.5"/></svg><span id="season-label"></span><span class="chev">▾</span><select id="season"></select></label>
+   <button id="language" class="language" type="button"></button>
+  </div></div>
+  <nav id="strip" class="strip"></nav>
+ </section>
+ <details id="phone-reader" open><summary></summary><div class="mobile-name"></div><div class="mobile-other"></div><div class="mobile-donor"></div><div class="mobile-role"></div><div class="mobile-story"></div><div class="mobile-highlights"></div></details>
+ <button id="leave-recording" type="button" aria-label="退出纯净录屏"></button>
+ <div id="notice" role="status">正在准备红磡校园模型…</div>
+</main>
+<template id="sheet-template">
+ <article class="sheet"><span class="spine" aria-hidden="true"></span><div class="sheet-top"><span class="category"></span><span class="catalog"></span></div>
+ <div class="identity"><b class="code"></b><img class="etch" alt=""></div>
+ <h2></h2><div class="other-name"></div><div class="plate"><div class="patron"></div><small class="role"></small></div>
+ <div class="story"></div><div class="features"></div></article>
+</template>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const options = new URLSearchParams(location.search);
+const exportMode = options.has("render");
+let recording = !exportMode && options.has("record");
+const limitedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const STOP = 11, FLIGHT = 1.7, CODA = 3.6;
+const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, n));
+const mix = (a, b, k) => a + (b - a) * k;
+const smooth = t => t * t * (3 - 2 * t);
+const pad = n => String(n).padStart(2, "0");
+const stamp = s => pad(Math.floor(s / 60)) + ":" + pad(Math.floor(s % 60));
+const seasons = { auto:["自动季节","Auto season"], spring:["春季","Spring"], summer:["夏季","Summer"], autumn:["秋季","Autumn"], winter:["冬季","Winter"] };
+const lights = { auto:["自动光线","Auto light"], day:["白昼","Daylight"], dusk:["黄昏","Dusk"], night:["夜色","Night"] };
+const aspects = {auto:["跟随屏幕","Fit screen"],portrait:["竖屏 9:16","Portrait 9:16"],landscape:["横屏 16:9","Landscape 16:9"]};
+const words = {
+ title:["一砖一瓦皆故事","Every Brick, a Story"], university:["香港理工大学","The Hong Kong Polytechnic University"],
+ place:["香港 · 红磡校园","Hung Hom Campus · Hong Kong"], subject:["理大建筑与捐赠人","PolyU Architecture & Benefactors"],
+ prev:["上一栋","Previous building"], next:["下一栋","Next building"], play:["播放巡礼","Play tour"], pause:["暂停巡礼","Pause tour"],
+ light:["选择光线","Choose light"], season:["选择季节","Choose season"], aspect:["选择录屏比例","Choose recording format"], controls:["影片控制","Film controls"],
+ strip:["建筑胶片导航","Building filmstrip"], progress:["影片进度","Film timeline"], reader:["阅读本栋建筑卡片","Read this building card"]
+};
+let lang = new URLSearchParams(location.search).get("lang") === "en" ? 1 : 0;
+let cards = [], categories, shots, models, outlines, scene, deck, duration = 0, time = 0;
+let portrait = false, planLayers;
+let playing = false, raf = 0, origin = 0, jump = null, ready = false, active = -1, signature = "", lastLook = "";
+const views = new Map();
+const reflections = new Map();
+let reflectionLight = "";
+const localized = pair => pair[lang];
+const totalText = () => pad(cards.length);
+const indexAfter = (id, diff) => (id + diff + cards.length) % cards.length;
+
+function readModel() {
+ const url = new URL("./assets/polyu-campus.json", location.href);
+ if (url.protocol !== "file:") return fetch(url).then(r => {
+  if (!r.ok) throw new Error("Campus model HTTP " + r.status);
+  return r.json();
+ });
+ // CDP's local-file launcher grants file access. XHR supports local JSON on that path.
+ return new Promise((resolve, reject) => {
+  const request = new XMLHttpRequest();
+  request.open("GET", url);
+  request.onload = () => { try { resolve(JSON.parse(request.responseText)); } catch (e) { reject(e); } };
+  request.onerror = () => reject(new Error("Campus model could not be read from disk"));
+  request.send();
+ });
+}
+
+// A small architectural print from the very same metric footprints and heights as the film.
+function buildingPrint(volumes) {
+ const canvas = document.createElement("canvas");
+ canvas.width = 372; canvas.height = 204;
+ const ctx = canvas.getContext("2d");
+ const project = (x, z, y) => [(x - z) * .82, (x + z) * .39 - y * .93];
+ const walls = [], coordinates = [];
+ for (const v of volumes) {
+  const ring = v.r[0], roof = [], bottom = [];
+  for (let i = 0; i < ring.length; i += 2) {
+   roof.push(project(ring[i], ring[i + 1], v.h));
+   bottom.push(project(ring[i], ring[i + 1], v.b));
+  }
+  coordinates.push(...roof, ...bottom);
+  for (let i = 0; i < roof.length; i++) {
+   const j = (i + 1) % roof.length;
+   walls.push({ poly:[bottom[i], bottom[j], roof[j], roof[i]], level:(bottom[i][1] + bottom[j][1]) / 2 + v.b * .93, roof:false,
+    color:roof[j][0] > roof[i][0] ? "#c4a684" : "#decaab" });
+  }
+  walls.push({ poly:roof, level:Math.max(...bottom.map(p => p[1])) + v.b * .93 + .01, roof:true, color:"#e9dbc2" });
+ }
+ const xs = coordinates.map(p => p[0]), ys = coordinates.map(p => p[1]);
+ const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+ const scale = Math.min(332 / Math.max(1, maxX - minX), 172 / Math.max(1, maxY - minY));
+ ctx.setTransform(scale, 0, 0, scale, 186 - (minX + maxX) / 2 * scale, 101 - (minY + maxY) / 2 * scale);
+ ctx.lineWidth = 1.65 / scale; ctx.lineJoin = "round"; ctx.strokeStyle = "#755f50";
+ for (const w of walls.sort((a, b) => a.level - b.level)) {
+  ctx.beginPath(); w.poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+  ctx.fillStyle = w.color; ctx.fill(); ctx.stroke();
+  if (!w.roof) {
+   const [a,b,c,d] = w.poly, n = Math.min(13, Math.floor(Math.abs(a[1] - d[1]) / 4));
+   ctx.save(); ctx.strokeStyle = "#927c64"; ctx.lineWidth = .8 / scale;
+   for (let i = 1; i < n; i++) {
+    const k = i/n; ctx.beginPath(); ctx.moveTo(mix(a[0],d[0],k),mix(a[1],d[1],k)); ctx.lineTo(mix(b[0],c[0],k),mix(b[1],c[1],k)); ctx.stroke();
+   }
+   ctx.restore();
+  }
+ }
+ return canvas.toDataURL();
+}
+function drawSeal(emblemOutlines) {
+ const ctx = $("seal").getContext("2d"); ctx.translate(45, 45); ctx.scale(86, 86); ctx.fillStyle = "#f6e5c7";
+ for (const outline of emblemOutlines()) {
+  ctx.beginPath(); outline.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y)); ctx.closePath(); ctx.fill();
+ }
+}
+function paragraphs(box, lines, tag = "p") {
+ box.replaceChildren(...lines.map(line => { const node = document.createElement(tag); node.textContent = line; return node; }));
+}
+function paintSheet(sheet, id) {
+ const card = cards[id], text = (s, value) => { sheet.querySelector(s).textContent = value; };
+ sheet.style.setProperty("--accent", card.accent);
+ text(".category", localized(categories.get(card.category))); text(".catalog", pad(id + 1) + " / " + totalText());
+ text(".code", card.code);
+ sheet.querySelector(".code").style.fontSize = card.code.length > 3 ? "56px" : "";
+ sheet.querySelector("img").src = outlines[id];
+ const name = localized(card.building);
+ text("h2", name); sheet.querySelector("h2").classList.toggle("long", name.length > (lang ? 33 : 12));
+ text(".other-name", card.building[1 - lang]); sheet.querySelector(".other-name").lang = lang ? "zh-CN" : "en";
+ text(".spine",card.code + " · " + name);
+ text(".patron", localized(card.donor)); text(".role", localized(card.honorific));
+ const story = sheet.querySelector(".story"); paragraphs(story, lang ? card.storyEn : card.story);
+ paragraphs(sheet.querySelector(".features"), card.highlights.map(localized), "span");
+ story.style.fontSize = "";
+ let size = parseFloat(getComputedStyle(story).fontSize);
+ while (story.scrollHeight > story.clientHeight + 1 && size > 12) { size -= .5; story.style.fontSize = size + "px"; }
+}
+function setButton(id, name) { $(id).title = $(id).ariaLabel = name; }
+function controlsText() {
+ document.documentElement.lang = lang ? "en" : "zh-CN";
+ $("university").textContent = localized(words.university);
+ $("title-main").textContent = localized(words.title); $("title-sub").textContent = words.title[1-lang];
+ $("title-sub").lang = lang ? "zh-CN" : "en"; $("location").textContent = localized(words.place);
+ $("endplate").querySelector("strong").textContent = localized(words.title);
+ $("endplate").querySelector("em").textContent = words.title[1-lang];
+ $("endplate").querySelector("p").textContent = localized(words.subject);
+ setButton("prev", localized(words.prev)); setButton("next", localized(words.next));
+ $("home").textContent = lang ? "Collection" : "影集首页";
+ $("record").textContent = lang ? "Clean view" : "纯净录屏";
+ $("record").title = lang ? "Press F to toggle, or tap the film to exit" : "按 F 切换，点击画面或按 Esc 退出";
+ $("leave-recording").ariaLabel = lang ? "Exit clean view" : "退出纯净录屏";
+ setButton("language", lang ? "切换至中文" : "Switch to English"); $("language").textContent = lang ? "中" : "EN";
+ $("composition").ariaLabel = localized(words.subject); $("deck").ariaLabel = localized(words.reader);
+ $("console").ariaLabel = localized(words.controls); $("strip").ariaLabel = localized(words.strip); $("progress").ariaLabel = localized(words.progress);
+ $("phone-reader").querySelector("summary").textContent = localized(words.reader);
+ for (const [id, values] of [["light",lights],["season",seasons],["aspect",aspects]]) {
+  const select = $(id), requested = id === "aspect" ? options.get("aspect") : "";
+  const value = select.value || (Object.hasOwn(values,requested) ? requested : "auto"); select.replaceChildren();
+  for (const [key, pair] of Object.entries(values)) select.add(new Option(localized(pair), key));
+  select.value = value; select.ariaLabel = localized(words[id]); $(id + "-label").textContent = localized(values[value]);
+ }
+ for (const [i, item] of [...$("strip").children].entries()) item.title = item.ariaLabel = cards[i].code + " · " + localized(cards[i].building);
+ playbackText(); signature = "";
+ if (active >= 0) $("strip").children[active].removeAttribute("aria-current");
+ active = -1;
+}
+function playbackText() {
+ setButton("play", localized(playing ? words.pause : words.play));
+ $("play").querySelector("path").setAttribute("d", playing ? "M7 4v12m6-12v12" : "m6 3.5 10 6.5-10 6.5Z");
+}
+function makeStrip() {
+ for (const [id, card] of cards.entries()) {
+  const btn = document.createElement("button"), code = document.createElement("b"), print = new Image();
+  btn.type = "button"; btn.className = "thumb"; print.src = outlines[id]; print.alt = ""; code.textContent = card.code;
+  btn.append(print,code); btn.onclick = () => navigate(id); $("strip").append(btn);
+ }
+}
+function showStop(id) {
+ if (active === id) return;
+ if (active >= 0) $("strip").children[active].removeAttribute("aria-current");
+ active = id; const card = cards[id], thumb = $("strip").children[id];
+ thumb.setAttribute("aria-current","true");
+ if (!exportMode && !recording) {
+  const rail = $("strip"), left = thumb.offsetLeft - rail.offsetLeft;
+  if (left < rail.scrollLeft || left + thumb.offsetWidth > rail.scrollLeft + rail.clientWidth) rail.scrollLeft = left - (rail.clientWidth - thumb.offsetWidth)/2;
+ }
+ $("counter").textContent = pad(id + 1) + " / " + totalText();
+ $("locator").querySelector("b").textContent = card.code;
+ $("caption").textContent = localized(card.tagline);
+ $("phone-reader").querySelector(".mobile-name").textContent = localized(card.building);
+ $("phone-reader").querySelector(".mobile-other").textContent = card.building[1-lang];
+ $("phone-reader").querySelector(".mobile-other").lang = lang ? "zh-CN" : "en";
+ $("phone-reader").querySelector(".mobile-donor").textContent = localized(card.donor);
+ $("phone-reader").querySelector(".mobile-role").textContent = localized(card.honorific);
+ paragraphs($("phone-reader").querySelector(".mobile-story"), lang ? card.storyEn : card.story);
+ paragraphs($("phone-reader").querySelector(".mobile-highlights"),card.highlights.map(localized),"span");
+ if (!scene) return;
+ scene.select(card.ids, shots[id]);
+ // The shared scene only tints groups. Apply its same material to individual tour stops.
+ if (card.ids.length === 1) {
+  const target = scene.buildings.get(card.id);
+  if (target) {
+   const overlay = scene.hoverMesh.clone();
+   overlay.geometry = target.mesh.geometry; overlay.material = scene.overlay;
+   overlay.visible = true; overlay.renderOrder = 2;
+   scene.overlays.push(overlay); scene.scene.add(overlay);
+  }
+ }
+ scene.overlay.opacity = .13; scene.overlay.color.set("#f1bd7c");
+ scene.ring.material.opacity = .42;
+}
+function pose(id, fraction) {
+ const f = shots[id], card = cards[id];
+ const drift = fraction * 8 - 4, wing = card.category === "wings";
+ return { x:f.x, z:f.z, y:f.height * .48, yaw:card.view[0] + drift, pitch:Math.max(wing ? 36 : 22, card.view[1]) + fraction * 2.3,
+  distance:Math.max(118, Math.hypot(f.radius * 1.10, f.height * .65) * 4.25) * (1.04 - .08 * fraction) };
+}
+function between(a, b, v) {
+ const k = smooth(clamp(v)), arc = Math.sin(Math.PI * k);
+ const turn = ((b.yaw - a.yaw + 540) % 360) - 180;
+ const gap = Math.hypot(a.x - b.x, a.z - b.z);
+ return { x:mix(a.x,b.x,k), y:mix(a.y,b.y,k), z:mix(a.z,b.z,k), yaw:a.yaw + turn*k, pitch:mix(a.pitch,b.pitch,k) + arc * 6,
+  distance:mix(a.distance,b.distance,k) + arc * Math.min(155, gap * .42) };
+}
+function camera(p) {
+ scene.focus({ x:p.x,z:p.z,radius:0,height:p.y*2 }, {instant:true,yaw:p.yaw,pitch:p.pitch,dist:p.distance,lift:p.y});
+}
+function atmosphereAt(id) {
+ const order = ["spring","summer","autumn","winter"], lightOrder = ["day","dusk","night","day","dusk","night"];
+ const season = $("season").value === "auto" ? order[Math.min(3, Math.floor(id * 4 / cards.length))] : $("season").value;
+ const light = $("light").value === "auto" ? lightOrder[Math.floor(id / 2) % lightOrder.length] : $("light").value;
+ return { season, light, key:season + "/" + light };
+}
+function dateFor(s, light) {
+ const month = {spring:"03",summer:"06",autumn:"10",winter:"12"}[s];
+ return new Date("2025-"+month+"-15T"+(light === "day" ? "10:40:00" : light === "dusk" ? "17:38:00" : "20:30:00")+"+08:00");
+}
+function look(cue) {
+ if (!views.has(cue.key)) views.set(cue.key, scene.computeLook(cue.season, cue.light === "night", dateFor(cue.season,cue.light)));
+ return views.get(cue.key);
+}
+function prepareReflections() {
+ // Capture each lighting setup once before any selection. Seeking backwards then restores
+ // both the facade lighting and the matching reflected campus on the glass and metal.
+ reflections.set("day",scene.reflection);
+ for (const [light,season] of [["dusk","autumn"],["night","summer"]]) {
+  scene.applyLook(look({season,light,key:season+"/"+light}));
+  scene.reflection = null; // Keep the previous capture for subsequent cuts.
+  scene.captureReflections();
+  reflections.set(light,scene.reflection);
+ }
+}
+function lightScene(from, to, phase) {
+ const a = atmosphereAt(from), b = atmosphereAt(to), t = phase < 1 && a.key !== b.key ? smooth(phase) : 1;
+ const key = t === 1 ? b.key : a.key + ">" + b.key + t;
+ if (key !== lastLook) {
+  scene.applyLook(t === 1 ? look(b) : scene.mixLook(look(a),look(b),t)); lastLook = key;
+ }
+ const c = t < .5 ? a : b;
+ if (c.light !== reflectionLight) {
+  const texture = reflections.get(c.light).texture;
+  scene.scene.environment = texture;
+  for (const material of scene.reflective) material.envMap = texture;
+  reflectionLight = c.light;
+ }
+ $("sky-name").textContent = localized(seasons[c.season]) + "  /  " + localized(lights[c.light]);
+}
+function cardDepth(sheet, level) {
+ const x = level * 20, y = -level * 13;
+ sheet.style.transform = "translate3d("+x+"px,"+y+"px,"+(-level*28)+"px) rotateY("+(-level*4.2)+"deg) rotateZ("+(level*2.6)+"deg) scale("+(1-level*.018)+")";
+ sheet.style.filter = level > .01 ? "brightness("+(1-.105*level)+")" : "";
+ sheet.style.setProperty("--edge",clamp(level));
+}
+function spring(v) {
+ const damping = x => 1 - Math.exp(-6.3*x) * (Math.cos(9.1*x) + 6.3/9.1 * Math.sin(9.1*x));
+ return damping(v) / damping(1);
+}
+function arrangeDeck(id, from, p) {
+ const key = [id,from,lang].join("/");
+ const order = [indexAfter(id,2), indexAfter(id,1), id, from];
+ if (key !== signature) {
+  deck.forEach((el,i) => { paintSheet(el,order[i]); el.setAttribute("aria-hidden",String(i !== 2)); }); signature = key;
+ }
+ const f = p < 1 ? spring(p) : 1;
+ // The deeper two prints advance as the sheet ahead of them leaves on a curved path.
+ for (let i=0;i<3;i++) cardDepth(deck[i], 2-i+1-f);
+ const old = deck[3], fly = smooth(p);
+ old.style.visibility = p >= 1 ? "hidden" : "visible";
+ old.style.opacity = String(1-smooth(clamp((p-.2)/.62)));
+ old.style.transform = "translate3d("+(-370*fly)+"px,"+(-120*Math.sin(p*Math.PI)-54*fly)+"px,"+(145*fly)+"px) rotateZ("+(-16*fly)+"deg) rotateY("+(-48*fly)+"deg)";
+}
+function positionMarker(id, fade) {
+ const f = shots[id], point = scene.project(f.x, f.height + 1, f.z);
+ const box = $("composition"), marker = $("locator");
+ const x = point.x / scene.size.width * box.offsetWidth, y = point.y / scene.size.height * box.offsetHeight;
+ marker.style.left = x+"px"; marker.style.top = y+"px";
+ marker.classList.toggle("high",y<206);
+ const inView = x > 30 && x < (portrait ? box.offsetWidth-45 : 920) && y > 79 && y < (portrait ? 660 : box.offsetHeight-38);
+ marker.style.opacity = point.visible && inView ? String(fade) : "0";
+}
+function preparePlan(model) {
+ function pathFor(rings, closed) {
+  const path = new Path2D();
+  for (const points of rings) {
+   path.moveTo(points[0],points[1]);
+   for (let i=2;i<points.length;i+=2) path.lineTo(points[i],points[i+1]);
+   if (closed) path.closePath();
+  }
+  return path;
+ }
+ planLayers = {
+  roads:pathFor(model.roads.map(road=>road.p), false),
+  buildings:model.buildings.map(volume=>({id:volume.id,path:pathFor(volume.r,true)}))
+ };
+ $("campus").hidden = true; $("campus-plan").hidden = false; $("locator").hidden = true;
+}
+function paintPlan(id, position) {
+ const canvas = $("campus-plan"), ctx = canvas.getContext("2d");
+ const {width,height} = canvas, {light,season} = atmosphereAt(id);
+ const night = light === "night", selected = cards[id];
+ ctx.setTransform(1,0,0,1,0,0);
+ const grounds = {spring:"#70806c",summer:"#607e70",autumn:"#89755f",winter:"#7e8183"};
+ ctx.fillStyle = night ? "#303a41" : light === "dusk" ? "#7b6465" : grounds[season];
+ ctx.fillRect(0,0,width,height);
+ ctx.translate(width*(portrait ? .5 : .31),height*(portrait ? .32 : .54));
+ const scale = Math.min(width,height)*1.8/position.distance;
+ ctx.scale(scale,scale); ctx.rotate(-.21); ctx.translate(-position.x,-position.z);
+ ctx.strokeStyle = night ? "#616a66" : "#a9a68e"; ctx.lineWidth = 2.3; ctx.stroke(planLayers.roads);
+ for (const building of planLayers.buildings) {
+  const active = selected.ids.includes(building.id);
+  ctx.fillStyle = active ? "#e6ad7a" : night ? "#726e75" : "#c6b6a1";
+  ctx.strokeStyle = active ? "#533e35" : "#867b70"; ctx.lineWidth = active ? 1.15 : .5;
+  ctx.fill(building.path,"evenodd"); ctx.stroke(building.path);
+ }
+ $("sky-name").textContent = (lang ? "Campus plan" : "校园平面图") + " / " + localized(seasons[season]) + " / " + localized(lights[light]);
+}
+function render(t, userJump) {
+ time = clamp(t,0,duration);
+ const id = Math.min(cards.length-1,Math.floor(time/STOP));
+ const local = Math.min(STOP,time-id*STOP);
+ const from = userJump ? userJump.from : Math.max(0,id-1);
+ const p = userJump ? userJump.p : id === 0 ? 1 : clamp(local/FLIGHT);
+ const travel = userJump ? userJump.start : pose(from,1);
+ const target = pose(id,clamp((local-FLIGHT)/(STOP-FLIGHT)));
+ let cameraPose = p < 1 ? between(travel,target,p) : target;
+ const coda = clamp((time-cards.length*STOP)/CODA);
+ if (coda) cameraPose = between(target,{x:0,y:23,z:-41,pitch:33,yaw:-29,distance:770},coda);
+ showStop(id); arrangeDeck(id,from,p);
+ if (scene) {
+  camera(portrait ? {...cameraPose,distance:cameraPose.distance*1.65} : cameraPose);
+  lightScene(from,id,p); scene.applyCamera();
+  scene.skyDome.position.copy(scene.camera.position);
+  scene.render(); positionMarker(id, p < 1 ? smooth(clamp((p-.57)/.43)) : 1);
+ } else paintPlan(id,cameraPose);
+ const end = smooth(clamp((coda-.05)/.84));
+ $("endplate").style.visibility = end ? "visible" : "hidden"; $("endplate").style.opacity = end;
+ $("deck").style.opacity = String(1-end); $("filmTitle").style.opacity = String(1-end);
+ $("caption").style.opacity = String((1-end)*smooth(clamp((p-.45)/.55)));
+ $("progress").value = time; $("progress").style.setProperty("--elapsed",100*time/duration+"%");
+ $("time").textContent = stamp(time) + " / " + stamp(duration);
+ return cameraPose;
+}
+let latestPose;
+function draw(t, transition = null) { latestPose = render(t,transition); }
+function resize() {
+ const requested = $("aspect").value || options.get("aspect") || "auto";
+ portrait = (recording || exportMode) && (requested === "portrait" ||
+  (recording && requested === "auto" && matchMedia("(orientation:portrait)").matches));
+ $("surface").classList.toggle("portrait",portrait);
+ const scale = $("clip").getBoundingClientRect().width/(portrait ? 900 : 1600);
+ // Rasterize the export deck at its final size to keep Chromium's card edges stable on seeks.
+ if (exportMode) $("stage").style.zoom = scale;
+ else $("stage").style.transform = "scale("+scale+")";
+ if (scene || planLayers) {
+  const {width,height} = $("composition").getBoundingClientRect();
+  // Rendering at the actual display size keeps capture sharp and the half-size player economical.
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  if (scene) {
+   scene.setLayout({cx:portrait ? .5 : .326, cy:portrait ? .32 : .55, fillV:.80,fillH:.56,focus:1});
+   scene.resize(Math.max(1,Math.round(width)), Math.max(1,Math.round(height)), ratio);
+  } else {
+   $("campus-plan").width = Math.max(1,Math.round(width*ratio));
+   $("campus-plan").height = Math.max(1,Math.round(height*ratio));
+  }
+  signature = ""; if (ready) draw(time);
+ }
+}
+function schedule() { if (!raf) raf = requestAnimationFrame(tick); }
+function tick(now) {
+ raf = 0;
+ if (jump) {
+  const p = clamp((now-jump.since)/(FLIGHT*1000));
+  draw(jump.at,{from:jump.from,start:jump.start,p});
+  if (p < 1) { schedule(); return; }
+  jump = null; origin = now-time*1000;
+ }
+ if (playing) {
+  const t = (now-origin)/1000;
+  if (t >= duration) { playing = false; playbackText(); draw(duration); }
+  else { draw(t); schedule(); }
+ }
+}
+function playPause() {
+ if (!ready) return;
+ playing = !playing;
+ if (playing && time >= duration) draw(0);
+ origin = performance.now()-time*1000; playbackText(); schedule();
+}
+function seek(t) {
+ if (!ready) return false;
+ const seconds = Number(t); if (!Number.isFinite(seconds)) return false;
+ jump = null; draw(clamp(seconds,0,duration)); origin = performance.now()-time*1000; return true;
+}
+function navigate(id) {
+ if (!ready) return;
+ const at = id*STOP+FLIGHT;
+ if (limitedMotion || exportMode || id===active) { seek(at); return; }
+ jump = {at,from:active,start:latestPose,since:performance.now()}; draw(at,{...jump,p:0}); schedule();
+}
+function bindControls() {
+ $("record").onclick = () => setRecording(true);
+ $("leave-recording").onclick = () => setRecording(false);
+ $("aspect").onchange = () => { $("aspect-label").textContent = localized(aspects[$("aspect").value]); resize(); };
+ $("prev").onclick = () => navigate(indexAfter(active,-1)); $("next").onclick = () => navigate(indexAfter(active,1)); $("play").onclick = playPause;
+ $("progress").oninput = e => seek(e.target.value);
+ $("language").onclick = () => { lang=1-lang; controlsText(); seek(time); };
+ for (const [id, values] of [["light",lights],["season",seasons]]) $(id).onchange = () => {
+  $(id+"-label").textContent = localized(values[$(id).value]); seek(time);
+ };
+ addEventListener("keydown",e => {
+  if (recording && e.key === "Escape") { e.preventDefault(); setRecording(false); return; }
+  if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && e.key.toLowerCase() === "f" && !/^(INPUT|SELECT)$/.test(e.target.tagName)) {
+   e.preventDefault(); setRecording(!recording); return;
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey || /^(INPUT|SELECT|BUTTON|A|SUMMARY)$/.test(e.target.tagName)) return;
+  if (e.code==="Space") { e.preventDefault(); playPause(); }
+  else if (e.key==="ArrowLeft" || e.key==="ArrowRight") { e.preventDefault(); navigate(indexAfter(active,e.key==="ArrowLeft"?-1:1)); }
+ });
+}
+function setRecording(on) {
+ recording = on;
+ $("surface").classList.toggle("export", on);
+ $("surface").classList.toggle("recording", on);
+ resize();
+ if (on) {
+  if (!playing) playPause();
+  $("record").blur();
+ } else {
+  if (playing) playPause();
+  $("record").focus({preventScroll:true});
+ }
+}
+async function boot() {
+ if (exportMode || recording) $("surface").classList.add("export");
+ resize();
+ const [model, data, modelTools] = await Promise.all([readModel(),import("./src/campus/campusDonors.js"),import("./src/campus/campusModel.js")]);
+ cards = data.DONOR_CARDS; categories = new Map(data.DONOR_CATEGORIES.map(c=>[c.id,c.label]));
+ models = modelTools.indexBuildings(model);
+ shots = cards.map(card=>modelTools.frame(card.ids,models));
+ if (shots.some(s=>!s)) throw new Error("Missing campus geometry for a donor card");
+ duration = cards.length*STOP+CODA; $("progress").max = duration;
+ outlines = cards.map(card=>buildingPrint(card.ids.flatMap(id=>models.get(id).volumes)));
+ deck = Array.from({length:4},()=>{ const sheet=$("sheet-template").content.firstElementChild.cloneNode(true); $("deck").append(sheet); return sheet; });
+ makeStrip(); controlsText();
+ function switchToPlan() {
+  scene?.dispose(); scene = null;
+  preparePlan(model); resize();
+ }
+ try {
+  const [renderTools, geometry] = await Promise.all([import("./src/campus/campusScene.js"),import("./src/campus/campusGeometry.js")]);
+  drawSeal(geometry.emblemOutlines);
+  scene = new renderTools.CampusScene($("campus"),model,models);
+  scene.setActive(false); scene.setInteraction({zoom:false,autoRotate:false,reduced:true});
+  scene.setAtmosphere({season:"spring",night:false,date:dateFor("spring","day")});
+  prepareReflections();
+  scene.skyDome.visible = true;
+  $("campus").addEventListener("webglcontextlost",event=>{event.preventDefault();switchToPlan();},{once:true});
+ } catch (error) {
+  console.warn("Using the campus plan for the tour",error);
+  switchToPlan();
+ }
+ resize(); await document.fonts.ready; ready = true; draw(0); $("notice").hidden = true;
+ if (!exportMode) {
+  bindControls();
+  if (recording) setRecording(true);
+  else if (!limitedMotion) playPause();
+ }
+ addEventListener("resize",resize);
+ return true;
+}
+const booted = boot();
+// Frame capture clients can use ?render, await ready, then seek in seconds.
+window.__promo = {ready:booted,get duration(){return duration;},seek(t){if(playing){playing=false;playbackText();}return seek(t);}};
+booted.catch(error=>{
+ console.error("Campus film initialization failed",error);
+ const notice = $("notice");
+ const message = document.createElement("p"), cardsLink = document.createElement("a");
+ message.textContent = lang ? "The campus model could not load." : "校园模型未能载入。";
+ cardsLink.href = "./cards.html";
+ cardsLink.textContent = lang ? "Read the building cards" : "阅读建筑故事卡";
+ cardsLink.style.color = "inherit";
+ notice.replaceChildren(message,cardsLink);
+});
+</script>
+</body>
+</html>

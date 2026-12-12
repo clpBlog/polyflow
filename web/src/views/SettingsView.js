@@ -1,15 +1,17 @@
 import { computed, ref, watch } from "vue";
+import DesktopConnections from "../components/DesktopConnections.js";
 import OwnerAccount from "../components/OwnerAccount.js";
 import PrivateConnections from "../components/PrivateConnections.js";
 import SchoolLoginCard from "../components/SchoolLoginCard.js";
 import Icon from "../components/Icon.js";
+import { setShowCheckinsOnHome, showCheckinsOnHome } from "../campus/campusCheckins.js";
 import { PageHead, Toggle, Segmented } from "../components/ui.js";
-import { state, privateServer, open, syncCanvas, testDeepSeek, saveName, unreadCount, needsLogin, loginCanvasBridge, syncOutlook, outlookNeedsLogin, loginOutlookBridge } from "../store.js";
+import { state, privateServer, desktop, open, syncCanvas, testDeepSeek, saveName, unreadCount, needsLogin, loginCanvasBridge, syncOutlook, outlookNeedsLogin, loginOutlookBridge } from "../store.js";
 import { dateTime } from "../utils.js";
 import { makeTranslator } from "../i18n.js";
 
 export default {
-  components: { Icon, PageHead, Toggle, Segmented, PrivateConnections, OwnerAccount, SchoolLoginCard },
+  components: { Icon, PageHead, Toggle, Segmented, PrivateConnections, OwnerAccount, SchoolLoginCard, DesktopConnections },
   setup() {
     const name = ref(state.profile.displayName);
     const t = makeTranslator(state);
@@ -57,9 +59,10 @@ export default {
       { key: "deadlineAlerts", title: "截止提醒", text: "突出显示未来 48 小时内的截止事项" },
       { key: "conciseSummary", title: "三句摘要", text: "在邮件阅读区显示 AI 摘要面板" },
       { key: "autoAi", title: "打开邮件时自动生成摘要", text: "开启后，打开的那封邮件会自动发给 DeepSeek 生成摘要和翻译" }
-    ];
+    ].filter(p => !desktop || p.key !== "autoAi");
     return {
-      state, privateServer, ig, name, canvasState, mailState, mailSource, aiState, prefs, syncOutlook, outlookNeedsLogin, loginOutlookBridge, open, syncCanvas, testDeepSeek, saveName, unreadCount, needsLogin, loginCanvasBridge,
+      showCheckinsOnHome, setShowCheckinsOnHome,
+      state, privateServer, desktop, ig, name, canvasState, mailState, mailSource, aiState, prefs, syncOutlook, outlookNeedsLogin, loginOutlookBridge, open, syncCanvas, testDeepSeek, saveName, unreadCount, needsLogin, loginCanvasBridge,
       themes: [{ value: "system", label: "跟随系统" }, { value: "light", label: "浅色" }, { value: "dark", label: "深色" }],
       host: () => { try { return new URL(ig.canvas.baseUrl).hostname; } catch { return "Canvas"; } },
       lastSuccess: (iso) => iso ? t("上次成功同步于 {0}", dateTime(iso)) : ""
@@ -71,6 +74,8 @@ export default {
         <a v-if="privateServer" class="btn ghost" href="#home">{{ $t('打开我的待办') }}</a>
       </PageHead>
 
+      <DesktopConnections v-if="desktop" />
+      <template v-else>
       <OwnerAccount v-if="privateServer && state.app.accountEditable" />
       <SchoolLoginCard v-if="ig.reachable" />
       <PrivateConnections v-if="privateServer" />
@@ -140,6 +145,7 @@ export default {
         </article>
       </section>
 
+      </template>
       <h2 class="group-title">{{ $t('个人偏好') }}</h2>
       <p v-if="state.workspaceError" class="notice" role="status">{{ $t(state.workspaceError) }}</p>
       <section class="prefs">
@@ -151,8 +157,12 @@ export default {
           <div><strong>{{ $t(p.title) }}</strong><span>{{ $t(p.text) }}</span></div>
           <Toggle v-model="state.preferences[p.key]" :label="$t(p.title)" />
         </div>
+        <div class="pref">
+          <div><strong>{{ $t('首页显示校园打卡') }}</strong><span>{{ $t('在当前浏览器的首页横幅显示校园相册中勾选的照片') }}</span></div>
+          <Toggle :model-value="showCheckinsOnHome" @update:model-value="setShowCheckinsOnHome" :label="$t('首页显示校园打卡')" />
+        </div>
         <form class="pref" @submit.prevent="saveName(name)">
-          <div><strong>{{ $t('显示名称') }}</strong><span>{{ $t(state.app.workspaceStateSync ? '在手机和电脑之间同步' : '保存在当前浏览器') }}</span></div>
+          <div><strong>{{ $t('显示名称') }}</strong><span>{{ $t(desktop ? '保存在这台电脑上' : state.app.workspaceStateSync ? '在手机和电脑之间同步' : '保存在当前浏览器') }}</span></div>
           <span class="name-form"><input v-model="name" maxlength="40" :aria-label="$t('显示名称')" /><button class="btn ghost" type="submit">{{ $t('保存') }}</button></span>
         </form>
       </section>

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c4e3fa">
+  <meta name="description" content="漫步香港理工大学，驾驶无人机自由航拍，或乘直升机从校园草坪飞往唯港荟。">
+  <title>红磡漫游 · 理大 3D 校园</title>
+  <link rel="icon" href="./__RELEASE__/assets/app-icon.svg" type="image/svg+xml">
+  <link rel="preload" href="./__RELEASE__/assets/wenkai-ui.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./__RELEASE__/styles/campus-sky.css">
+  <link rel="stylesheet" href="./__RELEASE__/game.css">
+  <script type="importmap">{"imports":{"three":"./__RELEASE__/vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <section id="welcome" aria-labelledby="welcome-title" data-state="loading">
+    <picture class="welcome-scene" aria-hidden="true">
+      <source media="(min-aspect-ratio: 11/10)" srcset="./__RELEASE__/assets/welcome-wide.webp">
+      <img src="./__RELEASE__/assets/welcome-portrait.webp" alt="" fetchpriority="high">
+    </picture>
+    <div class="welcome-content">
+      <header class="welcome-heading">
+        <p>香港理工大学 · 3D 校园</p>
+        <h1 id="welcome-title">红磡漫游</h1>
+      </header>
+      <div class="welcome-tools">
+        <button id="enter-landscape" class="welcome-tool" type="button" aria-label="横屏进入校园" title="横屏进入校园" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="10" width="19" height="10.5" rx="2.4"/><path d="M18.5 7.5A5.5 5.5 0 0 0 13 3h-1.5m2-2-2 2 2 2"/></svg>
+        </button>
+        <button id="welcome-sound" class="welcome-tool" type="button" aria-label="校园音效" title="校园音效" aria-pressed="true" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" stroke="none" d="M3 9h4l5-4v14l-5-4H3z"/>
+            <path class="sound-wave" d="M15 8.4a5 5 0 0 1 0 7.2M17.8 5.2a9 9 0 0 1 0 13.6"/>
+            <path class="sound-muted" d="m15.5 9 5.5 6m0-6-5.5 6"/>
+          </svg>
+        </button>
+      </div>
+      <div class="welcome-controls">
+        <div class="welcome-status">
+          <span id="loading-label" role="status">正在准备校园…</span>
+          <span id="percent" aria-hidden="true">0%</span>
+        </div>
+        <progress id="progress" max="100" value="0" aria-label="校园加载进度"></progress>
+        <p id="loading-detail" hidden></p>
+        <button id="enter" class="welcome-action" type="button" disabled>
+          <span id="enter-text">进入校园</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12H20m-6.5-6.5L20 12l-6.5 6.5"/></svg>
+        </button>
+        <button id="retry" class="welcome-action" type="button" hidden onclick="location.reload()">
+          <span>重新加载</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <main id="game" class="campus-sky" hidden inert data-mode="overview" data-layout="desktop" data-quality="high">
+    <div id="stage" aria-label="交互校园场景">
+      <canvas id="campus" aria-label="理大 3D 校园，拖动调整视角" tabindex="0"></canvas>
+    </div>
+
+    <header class="hud-top">
+      <div class="brand">
+        <svg viewBox="0 0 62 33" aria-hidden="true" fill="currentColor">
+          <path d="M0 33 24 8Q27 4 32 3L44 1 15 33Z M30 21 45 5Q49 1 54 1L62 0 43 21Z M23 29 28 23.5H41L36 29Z"/>
+        </svg>
+        <strong>红磡漫游</strong><small>HUNG HOM</small>
+      </div>
+      <div id="compass" aria-hidden="true"><i></i><span>N</span></div>
+      <div class="hud-actions">
+        <button id="rotate" class="icon-btn" type="button" aria-pressed="false" aria-label="横屏游玩" title="横屏游玩" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="10" width="19" height="10.5" rx="2.4"/><path d="M18.5 7.5A5.5 5.5 0 0 0 13 3h-1.5"/><path d="m13.5 1-2 2 2 2"/><path d="M17.5 15.25h.01"/></svg>
+        </button>
+        <button id="fullscreen" class="icon-btn" type="button" aria-pressed="false" aria-label="全屏" title="全屏" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button id="settings-button" class="icon-btn weather-button" type="button" aria-expanded="false" aria-controls="settings" aria-haspopup="dialog" aria-label="天气与画质" title="天气与画质">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <g id="weather-sun" class="weather-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.6 1.6m10.8 10.8L19 19M5 19l1.6-1.6M17.4 6.6 19 5"/></g>
+            <path id="weather-moon" class="weather-moon" d="M20.4 14.2A8.6 8.6 0 0 1 9.8 3.6a8.7 8.7 0 1 0 10.6 10.6Z"/>
+            <g id="weather-rain" class="weather-rain"><path d="M6.4 15a3.8 3.8 0 0 1-.3-7.6 5.6 5.6 0 0 1 10.5-.6 4.2 4.2 0 0 1 .6 8.2"/><path d="m8 17-1 2m6-3-1.5 3m6-2-1 2"/></g>
+            <path id="weather-snow" class="weather-snow" d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 4.4 12 6l2.5-1.6M9.5 19.6 12 18l2.5 1.6M4.6 10l2.6-.9-.5-2.9M17.3 17.8l-.5-2.9 2.6-.9M4.6 14l2.6.9-.5 2.9M17.3 6.2l-.5 2.9 2.6.9"/>
+          </svg><span id="weather-label">晴日</span><i aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <svg id="air-path" hidden aria-hidden="true">
+      <path id="air-arc"/>
+      <g id="air-start"><ellipse rx="14" ry="6"/><circle r="3"/><path d="M0 0 -14 -20H-57"/><text x="-56" y="-26">草坪</text></g>
+      <g id="air-end"><ellipse rx="14" ry="6"/><path d="M0 -23 14 -44H68"/><text x="16" y="-50">唯港荟</text>
+        <path class="pin" d="M0 0Q-12 -14 -12 -21A12 12 0 1 1 12 -21Q12 -14 0 0Z"/><circle cy="-21" r="4"/></g>
+      <g id="air-marker"><path class="pin" d="M-5 -5H4L10 0 23 -1 27 -5H30L27 3 9 4 4 8H-13Q-22 6-14 0ZM0 -5V-9M-18 -9H18M-10 8V11M2 8V11M-15 11H8"/></g>
+    </svg>
+    <div class="field-guide">
+    <canvas id="aircraft" width="1200" height="500" aria-hidden="true" hidden></canvas>
+    <aside id="place" aria-live="polite" aria-atomic="true">
+      <div class="place-text">
+        <span class="eyebrow" id="place-kicker">香港理工大学</span>
+        <h2 id="place-title">理大全景</h2>
+        <p id="place-note">拖动环顾红磡，轻点楼宇细看。</p>
+      </div>
+      <div class="place-steps">
+        <button id="prev-stop" class="icon-btn small" type="button" aria-label="上一个地标" title="上一个地标"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
+        <button id="next-stop" class="icon-btn small" type="button" aria-label="下一个地标" title="下一个地标"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></button>
+      </div>
+    </aside>
+
+    <nav class="dock" aria-label="校园玩法">
+      <button id="overview" type="button" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1 9l11 6 11-6-11-6ZM2 14l10 6 10-6"/></svg><span>全景</span>
+      </button>
+      <button id="lawn" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="3.7" r="2"/><path d="m4 13 3-5 5-1 4 5 4 1M12 7l-2 7 5 3 2 5M10 14 8 19 4 22"/></svg><span>漫步</span>
+      </button>
+      <button id="air-tour" type="button" aria-label="航行 · 直升机" aria-pressed="false">
+        <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M3 14Q4 10 11 8H18L22 11H31L34 7H35L34 14H22L18 17H6Q2 17 3 14ZM13 8V4M1 4H26M9 17V20M16 17V20M5 20H20M11 8 9 13H4"/></svg><span>航行</span>
+      </button>
+      <button id="free-drone" type="button" aria-label="无人机" aria-pressed="false">
+        <svg viewBox="0 0 34 24" aria-hidden="true"><path d="M2 5H12M22 5H32M7 5V10L13 13M27 5V10L21 13M12 10H22L20 16H14ZM13 14 9 19H6M21 14 25 19H28"/><circle cx="17" cy="18" r="2.2"/></svg><span>无人机</span>
+      </button>
+      <button id="tour-button" class="action" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="tour-panel">
+        <span>地标导览</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </button>
+      <button id="takeoff" class="action" type="button" hidden>
+        <span>前往登机</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </button>
+    </nav>
+    </div>
+
+    <button id="air-board" type="button" hidden>
+      <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M3 14Q4 10 11 8H18L22 11H31L34 7H35L34 14H22L18 17H6Q2 17 3 14ZM13 8V4M1 4H26M9 17V20M16 17V20M5 20H20M11 8 9 13H4"/></svg>
+      <span>走向直升机</span><small></small><kbd>F</kbd>
+    </button>
+    <section id="air-hud" hidden aria-label="直升机观光">
+      <div class="air-controls">
+        <button type="button" id="air-exit">下机</button>
+        <button type="button" id="air-sound" aria-pressed="true">音效开</button>
+      </div>
+      <div class="air-status">
+        <div class="air-readout">
+          <strong id="air-phase" role="status">准备起飞</strong>
+          <span id="air-altitude"></span>
+          <progress id="air-progress" value="0" max="1" aria-label="航程"></progress>
+          <div id="air-route">校园草坪　→　唯港荟</div>
+        </div>
+        <button type="button" id="air-reset">视角归位</button>
+        <button type="button" id="air-camera">机外视角</button>
+        <button type="button" id="air-return" class="action" hidden>飞回草坪</button>
+      </div>
+    </section>
+
+    <button id="close-pet" class="pill" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 14a5 5 0 0 0-4-8H4m4-4L4 6l4 4"/></svg>结束摸摸 · 返回草坪
+    </button>
+    <p id="toast" role="status" hidden></p>
+    <footer class="credits"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></footer>
+
+    <div id="tour-backdrop" hidden></div>
+    <section id="tour-panel" role="dialog" aria-modal="true" aria-labelledby="tour-title" hidden>
+      <header class="tour-head">
+        <h2 id="tour-title">地标导览</h2>
+        <span lang="en" aria-hidden="true">Campus Guide</span>
+        <button id="tour-close" class="icon-btn small" type="button" aria-label="关闭地标导览">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11m0-11-11 11"/></svg>
+        </button>
+      </header>
+      <div id="stops"></div>
+      <template id="tour-card">
+        <button type="button" class="tour-stop">
+          <span class="tour-picture" aria-hidden="true"></span>
+          <span class="tour-number" aria-hidden="true"></span>
+          <span class="tour-label"></span>
+          <svg class="tour-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>
+        </button>
+      </template>
+    </section>
+
+    <div id="settings-backdrop" hidden></div>
+    <form id="settings" role="dialog" aria-modal="true" aria-label="天气与画质" tabindex="-1" hidden>
+      <div class="sheet-head">
+        <strong>天气与画质</strong><span lang="en" aria-hidden="true">Scene</span>
+        <button id="settings-close" class="icon-btn small" type="button" aria-label="关闭设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11m0-11-11 11"/></svg></button>
+      </div>
+      <fieldset class="seg" id="season"><legend>季节</legend><div class="seg-track">
+        <label><input type="radio" name="season" value="spring" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8C6 1 6 11 9 12c-8 0-3 9 2 3-2 9 9 5 4 0 8 4 8-7 0-4 7-5-2-10-3-3Z"/><circle cx="12" cy="12" r="1"/></svg>春日</span></label>
+        <label><input type="radio" name="season" value="summer"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4c-2 3-10 0-14 6a6 6 0 0 0 8 8c6-2 6-10 6-14ZM4 20l10-9"/></svg>盛夏</span></label>
+        <label><input type="radio" name="season" value="autumn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2 6 4-2-1 6 5-1-4 5 1 2-7-1-7 1 1-2-4-5 5 1-1-6 4 2zM12 13v9"/></svg>金秋</span></label>
+        <label><input type="radio" name="season" value="winter"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#weather-snow"/></svg>冬日</span></label>
+      </div></fieldset>
+      <fieldset class="seg" id="weather"><legend>天气</legend><div class="seg-track">
+        <label><input type="radio" name="weather" value="clear" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#weather-sun"/></svg>晴天</span></label>
+        <label><input type="radio" name="weather" value="rain"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#weather-rain"/></svg>下雨</span></label>
+        <label><input type="radio" name="weather" value="snow"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#weather-snow"/></svg>下雪</span></label>
+      </div></fieldset>
+      <fieldset class="seg" id="time"><legend>时段</legend><div class="seg-track">
+        <label><input type="radio" name="time" value="day" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18M5 20h14M12 3v3M3.5 7l2 2M20.5 7l-2 2M7 15a5 5 0 0 1 10 0"/></svg>白天</span></label>
+        <label><input type="radio" name="time" value="night"><span><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#weather-moon"/></svg>夜晚</span></label>
+        <label><input type="radio" name="time" value="auto"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>香港实时</span></label>
+      </div></fieldset>
+      <fieldset class="seg" id="quality"><legend>画质</legend><div class="seg-track">
+        <label><input type="radio" name="quality" value="eco"><span>流畅</span></label>
+        <label><input type="radio" name="quality" value="standard"><span>标准</span></label>
+        <label><input type="radio" name="quality" value="high" checked><span>高清</span></label>
+      </div></fieldset>
+      <p class="sheet-note">下雪仅限冬日。手机发热或卡顿时可改为流畅，选择会记在本机。</p>
+      <p class="sheet-credits">个人校园创作，建筑与路线仅供体验 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+    </form>
+  </main>
+  <noscript><p class="no-script">请启用 JavaScript 后重新打开校园。</p></noscript>
+  <script type="module" src="./__RELEASE__/loader.js"></script>
+</body>
+</html>

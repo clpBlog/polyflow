@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import Icon from "../components/Icon.js";
 import AssignmentRow from "../components/AssignmentRow.js";
 import { PageHead, Segmented, Empty, CourseTag } from "../components/ui.js";
-import { state, privateServer, browserCanvasNeedsLogin, calendarOnly, pending, isResolved, isAttendance, isLive, syncBrowserCourses, syncCanvas, open } from "../store.js";
+import { state, privateServer, desktop, browserCanvasNeedsLogin, calendarOnly, pending, isResolved, isAttendance, isLive, syncBrowserCourses, syncCanvas, open } from "../store.js";
 import { daysUntil, fmt } from "../utils.js";
 import { courseOptions, matchesCourse } from "../courseFilters.js";
 
@@ -81,7 +81,7 @@ export default {
     const needsAuth = computed(() => browserCanvasNeedsLogin.value && !state.integration.canvas.oauthConnected);
     const syncText = computed(() => {
       if (syncing.value) return "正在同步课程作业…";
-      if (needsAuth.value) return state.canvasSync.lastSync ? "学校要求重新登录，当前显示上次同步的作业。" : "请在服务器 Chrome 完成学校登录。";
+      if (needsAuth.value) return state.canvasSync.lastSync ? "学校要求重新登录，当前显示上次同步的作业。" : desktop ? "请在连接与设置中登录理大 Canvas。" : "请在服务器 Chrome 完成学校登录。";
       if (state.canvasSync.error || state.canvasSync.warning) return state.canvasSync.error || state.canvasSync.warning;
       if (!isLive.value) return privateServer ? "连接学校 Canvas 后，可在这里查看各课程的截止时间。" : "演示工作台 · 连接 Canvas 即可查看自己的作业。";
       if (state.canvasSync.lastSync) {
@@ -91,14 +91,15 @@ export default {
       return "等待首次同步";
     });
     function reset() { query.value = ""; course.value = ""; filter.value = "all"; }
-    return { state, filter, query, course, courses, groups, options, progress, calendarOnly, attendance, syncing, syncText,
+    return { state, desktop, filter, query, course, courses, groups, options, progress, calendarOnly, attendance, syncing, syncText,
       canStartBrowser, needsAuth, isLive, open, reset,
       refresh: () => canStartBrowser.value || needsAuth.value ? syncBrowserCourses() : syncCanvas({ force: true }) };
   },
   template: /* html */ `
     <div class="page cw-page">
       <PageHead :title="$t('作业与测验')" :lede="$t(syncText)">
-        <a v-if="needsAuth" class="btn ghost" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer">{{ $t('去学校登录') }}<Icon name="external" :size="14" /></a>
+        <a v-if="needsAuth && desktop" class="btn ghost" href="#settings">{{ $t('去学校登录') }}</a>
+        <a v-else-if="needsAuth" class="btn ghost" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer">{{ $t('去学校登录') }}<Icon name="external" :size="14" /></a>
         <button class="btn primary" type="button" :disabled="syncing" @click="refresh">
           <Icon name="refresh" :size="15" :class="{ spin: syncing }" />{{ $t(syncing ? '同步中…' : isLive || canStartBrowser ? '同步作业' : '连接 Canvas') }}
         </button>

@@ -29,12 +29,16 @@ STATIC_FILES = frozenset("""
 .dockerignore .env.example Dockerfile compose.yaml LICENSE README.md SECURITY.md package.json
 server.mjs index.html app.js styles.css sw.js manifest.webmanifest
 assets/app-icon.svg
-bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/material_reader.py bridge/canvas_saml_login.py
-web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png web/assets/polyu-campus.json
-web/assets/campus-hero.webp web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css web/styles/polish.css
+bridge/canvas_bridge.py bridge/mac_mail.js bridge/outlook_bridge.py bridge/requirements.txt bridge/server_canvas_reader.py bridge/server_outlook_reader.py bridge/material_reader.py bridge/canvas_saml_login.py
+web/assets/app-icon.svg web/assets/icon-192.png web/assets/icon-512.png web/assets/polyu-campus.json web/assets/pets/campus-pets.json web/assets/pets/petting-hand.glb
+web/assets/pets/resident-coats.webp web/assets/winter/campus-santa.webp
+web/assets/pets/coat-short.webp web/assets/pets/coat-double.webp
+web/assets/pets/saddle-cat.webp web/assets/pets/saddle-dog.webp web/assets/winter/fir-sprays.png
+web/assets/checkins/jcit-tower.jpg web/assets/checkins/library-plaza.jpg web/assets/checkins/lks-tower.jpg web/assets/checkins/university-lawn.jpg
+web/assets/campus-hero.webp web/assets/sky-clouds.webp web/styles/campus-sky.css web/styles/dashboard.css web/styles/courses.css web/styles/mail-reader.css web/styles/grades.css web/styles/account.css web/styles/copilot.css web/styles/polish.css
 server/owner-login.html
 web/index.html web/manifest.webmanifest web/styles/app.css web/sw.js web/src/main.js
-web/vendor/VUE-LICENSE web/vendor/vue.esm-browser.prod.js web/vendor/THREE-LICENSE web/vendor/three.module.min.js
+web/vendor/VUE-LICENSE web/vendor/vue.esm-browser.prod.js web/vendor/THREE-LICENSE web/vendor/three.module.min.js web/vendor/gltf-loader.module.min.js
 deploy/private-browser/browser-session.mjs deploy/private-browser/package.json deploy/private-browser/package-lock.json
 deploy/private-browser/openbox.xml deploy/private-browser/polyflow-browser.service deploy/private-browser/desktop.nginx.conf
 deploy/private-browser/start-session.sh deploy/private-browser/http-display.js deploy/private-browser/build-viewer.py
@@ -143,7 +147,8 @@ def smoke_test(app, node):
         status, body = get("/", True)
         if status != 200 or b'data-deployment="private"' not in body:
             raise RuntimeError("Unpacked server did not return its private workspace")
-        for endpoint, field in (("/api/translations", "items"), ("/api/mail-reader/state", "revision"), ("/api/copilot/state", "revision"), ("/api/personal-schedule", "items"), ("/api/gradebook", "revision")):
+        for endpoint, field in (("/api/translations", "items"), ("/api/mail-reader/state", "revision"), ("/api/copilot/state", "revision"),
+                                ("/api/copilot/memory", "shareLearning"), ("/api/personal-schedule", "items"), ("/api/gradebook", "revision")):
             status, body = get(endpoint, True)
             if status != 200 or field not in json.loads(body) or get(endpoint)[0] != 401:
                 raise RuntimeError(f"Unpacked private API failed: {endpoint}")
@@ -151,9 +156,25 @@ def smoke_test(app, node):
         if status != 200 or b"<form" not in body:
             raise RuntimeError("Unpacked server did not return its sign-in form")
         for path in ("/src/main.js", "/vendor/vue.esm-browser.prod.js", "/assets/icon-192.png",
+                     "/src/studyLinks.js", "/src/studyMemory.js", "/src/studyReminders.js",
+                     "/src/components/StudyMemory.js", "/src/components/StudyReminders.js",
                      "/src/views/MailReaderView.js", "/src/views/GradesView.js", "/src/components/MaterialReaderModal.js", "/src/components/WorkspaceCopilot.js", "/src/workspaceCopilot.js", "/src/personalSchedule.js", "/src/gradebook.js", "/styles/grades.css", "/styles/copilot.css", "/src/i18n.js", "/styles/mail-reader.css", "/styles/account.css",
-                     "/styles/polish.css", "/src/motion.js", "/src/components/LiveWidgets.js", "/src/components/CampusHero.js",
-                     "/src/campus/campusScene.js", "/src/campus/campusLandmarks.js", "/vendor/three.module.min.js", "/assets/polyu-campus.json"):
+                     "/styles/polish.css", "/styles/campus-sky.css", "/assets/sky-clouds.webp", "/src/motion.js", "/src/components/LiveWidgets.js", "/src/components/CampusHero.js", "/src/components/CampusEnvironment.js",
+                     "/src/campus/campusScene.js", "/src/campus/campusLandscape.js", "/src/campus/campusViewport.js",
+                     "/src/campus/campusLandmarks.js", "/src/campus/campusGates.js", "/src/campus/campusTower.js", "/src/campus/campusHotel.js",
+                     "/src/campus/campusShawAmenities.js", "/src/campus/campusShawHalls.js",
+                     "/src/campus/campusArcades.js", "/src/campus/campusUGarden.js", "/src/campus/campusCoreLobbies.js",
+                     "/src/campus/campusStreet.js", "/src/campus/campusStationDetails.js", "/src/campus/campusCourtyard.js",
+                     "/src/campus/campusDaylight.js", "/src/campus/campusFoliage.js", "/src/campus/campusInnovationGarden.js",
+                     "/src/campus/campusSquare.js", "/src/campus/campusSquareTrees.js", "/src/campus/campusDrone.js",
+                     "/src/campus/campusDroneControls.js", "/src/campus/campusDroneAudio.js", "/src/campus/campusDroneMedia.js", "/src/campus/campusWalk.js",
+                     "/src/campus/campusDroneCamera.js", "/src/campus/campusToys.js", "/src/campus/campusPets.js",
+                     "/src/campus/campusChristmas.js", "/src/campus/campusSantaMesh.js", "/src/campus/campusChristmasTree.js", "/src/campus/campusChristmasOrbit.js",
+                     "/assets/winter/fir-sprays.png", "/vendor/three.module.min.js", "/assets/polyu-campus.json", "/assets/pets/campus-pets.json",
+                     "/src/campus/campusPetHand.js", "/src/campus/campusPetFace.js", "/src/campus/campusPetTail.js", "/vendor/gltf-loader.module.min.js", "/assets/pets/petting-hand.glb",
+                     "/assets/pets/resident-coats.webp", "/assets/winter/campus-santa.webp",
+                     "/assets/pets/coat-short.webp", "/assets/pets/coat-double.webp",
+                     "/assets/pets/saddle-cat.webp", "/assets/pets/saddle-dog.webp"):
             if get(path, True)[0] != 200:
                 raise RuntimeError(f"Unpacked workspace is missing {path}")
     finally:

@@ -4,6 +4,7 @@ import { api, setDateLanguage } from "./utils.js";
 
 // Notices from the sync service and older snapshots may already be formatted.
 const formats = [
+  [/^已从当前列表位置检查 (\d+) 条预览（最多 100 条），仅保留能识别到旗标或高重要性的邮件。可在 Outlook 筛选「已标记」后重试。$/, "Checked $1 previews (up to 100) from the current list position. Kept recognized flagged or high-priority messages. Filter by Flagged in Outlook to try again."],
   [/^(\d+) 封重点邮件未读$/, "$1 unread priority messages"],
   [/^(\d+) 门课程 · (\d+) 份资料 · (\d+) 份已收藏$/, "$1 courses · $2 resources · $3 saved"],
   [/^(\d+) 天后截止$/, "Due in $1 days"], [/^已逾期 (\d+) 天$/, "$1 days overdue"],

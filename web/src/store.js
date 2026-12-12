@@ -1,5 +1,6 @@
 import { searchableText } from "./i18n.js";
-import { reactive, computed, watch } from "vue";
+import { reactive, computed, shallowRef, watch } from "vue";
+import { importInbox, prioritySourceIndex } from "./mailReader.js";
 import { enablePersonalTaskSync, refreshPersonalTasks, personalTasks } from "./personalTasks.js";
 import { enablePersonalScheduleSync, refreshPersonalSchedule } from "./personalSchedule.js";
 import { createWorkspaceSync, preferenceDefaults } from "./workspaceState.js";
@@ -7,9 +8,11 @@ import { demoAssignments, demoMaterials, demoMails, demoEvents } from "./demo.js
 import { api, daysUntil, readStorage, writeStorage, dayKey, fmt } from "./utils.js";
 import { celebrate } from "./motion.js";
 
-const ROUTES = ["home", "assignments", "materials", "calendar", "grades", "mail-reader", "inbox", "settings"];
+const ROUTES = ["home", "campus", "assignments", "materials", "calendar", "grades", "mail-reader", "settings"];
 const DEMO_COUNTS = { courses: 5, assignments: 7, materials: 7 };
 export const privateServer = document.documentElement.dataset.deployment === "private";
+
+export const desktop = document.documentElement.dataset.desktop === "true";
 
 function demoCourses() {
   const courses = new Map();
@@ -29,7 +32,7 @@ export const state = reactive({
   mails: privateServer ? [] : demoMails(),
   events: privateServer ? [] : demoEvents(),
   canvasEvents: [],
-  profile: { displayName: "同学", subtitle: "自托管学习空间", ...readStorage("polyflow-profile", {}) },
+  profile: { displayName: "同学", subtitle: desktop ? "本机工作台" : "自托管学习空间", ...readStorage("polyflow-profile", {}) },
   app: { name: "PolyFlow", institution: "Your University", version: "1.0.0", browserEnabled: false, workspaceStateSync: false },
   translations: Object.create(null),
   workspaceError: "",
@@ -84,13 +87,71 @@ export const upcoming = computed(() => pending.value.filter((a) => daysUntil(a.d
 export const undated = computed(() => state.assignments.filter((a) => !isResolved(a) && !isAttendance(a) && !a.due));
 export const unreadCount = computed(() => state.mails.filter((m) => m.unread).length);
 export const priorityMails = computed(() => state.mails.filter((m) => m.flagged || m.important));
+const personalPriority = shallowRef({ revision: -1, mails: [] });
+export function setManualPrioritySummary(revision, mails) {
+  if (!Number.isSafeInteger(revision) || revision <= personalPriority.value.revision || !Array.isArray(mails)) return;
+  personalPriority.value = { revision, mails: mails.filter(mail => mail.manualPriority === true).map(mail => ({
+    id: mail.id, title: mail.subject?.trim() || mail.title, sender: mail.sender, date: mail.date,
+    briefRead: mail.briefRead === true, sourceKey: mail.sourceKey, sourceURL: mail.sourceURL
+  })) };
+}
+
+let summaryRequest;
+export async function refreshManualPrioritySummary(minRevision = -1) {
+  if (summaryRequest) {
+    await summaryRequest;
+    if (personalPriority.value.revision >= minRevision) return;
+  }
+  summaryRequest ??= api("./api/mail-reader/marked").then(({ revision, mails }) => {
+    setManualPrioritySummary(revision, mails.map(mail => ({ ...mail, manualPriority: true })));
+  }).catch(() => { /* Keep the last confirmed marks while the service is unavailable. */ })
+    .finally(() => { summaryRequest = null; });
+  return summaryRequest;
+}
+
+export const workspacePriorityMails = computed(() => {
+  const native = priorityMails.value, personal = personalPriority.value.mails;
+  if (!personal.length) return native;
+  const index = prioritySourceIndex(personal), matched = new Set();
+  for (const row of importInbox(native)) {
+    const saved = index.find(row);
+    if (saved) matched.add(saved.id);
+  }
+  const additional = personal.filter(mail => !matched.has(mail.id)).map(mail => ({
+    readerId: mail.id, sender: mail.sender, subject: mail.title, receivedAt: mail.date,
+    time: Number.isFinite(Date.parse(mail.date)) ? mailTime(mail.date) : mail.date || "", unread: !mail.briefRead
+  }));
+  return [...native, ...additional];
+});
+export const priorityUnreadCount = computed(() => workspacePriorityMails.value.filter(m => m.unread).length);
 export const isLive = computed(() => state.integration.canvas.configured);
 export const calendarOnly = computed(() => state.integration.canvas.source === "calendar");
 export const agendaEvents = computed(() => [...state.events, ...state.canvasEvents]);
 /** Canvas session expired or never completed: retrying will not help, the user has to sign in again. */
 export const mailLive = computed(() => state.integration.outlook.configured);
-export const outlookNeedsLogin = computed(() => ["AUTH_EXPIRED", "LOGIN_REQUIRED"].includes(state.mailSync.errorCode));
-export const browserCanvasNeedsLogin = computed(() => privateServer && state.app.browserEnabled &&
+export const browserPriority = computed(() => {
+  const o = state.integration.outlook;
+  return privateServer && !desktop && state.app.browserEnabled && (!o.source || o.source === "browser") &&
+    !(o.needsLogin && !o.browserNeedsLogin && !o.source) &&
+    (o.browserAutoAvailable === true || o.browserAutoPaused === true || o.source === "browser");
+});
+export const outlookNeedsLogin = computed(() => (browserPriority.value ? !!state.integration.outlook.browserNeedsLogin : !!state.integration.outlook.needsLogin) ||
+  ["AUTH_EXPIRED", "LOGIN_REQUIRED", "OUTLOOK_LOGIN_REQUIRED"].includes(state.mailSync.errorCode));
+export const priorityMailState = computed(() => {
+  const sync = state.mailSync;
+  if (sync.connecting) return "working";
+  if (sync.busy) return "loading";
+  if (outlookNeedsLogin.value) return "login";
+  if (!state.integration.reachable || sync.error || sync.errorCode) return "error";
+  if (state.integration.outlook.browserAutoPaused) return "paused";
+  if (sync.warnings.length) return "partial";
+  if (sync.lastSync) return priorityMails.value.length ? "synced" : "empty";
+  return "ready";
+});
+export const desktopOutlook = computed(() => desktop && !!state.integration.outlook.webEnabled && state.integration.outlook.source !== "graph");
+export const mailboxReady = computed(() => desktopOutlook.value && state.integration.outlook.source === "browser" && !outlookNeedsLogin.value);
+export const mailboxBusy = computed(() => !state.integration.reachable || !!state.mailSync.connecting || state.mailSync.busy);
+export const browserCanvasNeedsLogin = computed(() => privateServer && (desktop || state.app.browserEnabled) &&
   (state.integration.canvas.browserNeedsLogin || state.canvasSync.errorCode === "CANVAS_BROWSER_LOGIN_REQUIRED"));
 export const needsLogin = computed(() => ["AUTH_EXPIRED", "LOGIN_REQUIRED", "CANVAS_NOT_CONFIGURED"].includes(state.canvasSync.errorCode));
 
@@ -119,10 +180,23 @@ export function applyTheme() {
 }
 
 // ---------- routing (hash) ----------
+function routeTarget(route, params) {
+  const query = new URLSearchParams(params);
+  if (route === "inbox") {
+    route = "mail-reader";
+    if (query.get("mail")) query.delete("tab");
+    else query.set("tab", "priority");
+  }
+  return { route, query, hash: "#" + route + (query.size ? "?" + query : "") };
+}
+
 function readRoute() {
-  const [route, query] = location.hash.replace(/^#\/?/, "").split("?");
-  state.routeParams = Object.fromEntries(new URLSearchParams(query));
-  state.route = ROUTES.includes(route) ? route : "home";
+  const hash = location.hash.replace(/^#\/?/, "");
+  const [route] = hash.split("?", 1);
+  const target = routeTarget(route, hash.slice(route.length + 1));
+  if (route === "inbox") history.replaceState(history.state, "", target.hash);
+  state.routeParams = Object.fromEntries(target.query);
+  state.route = ROUTES.includes(target.route) ? target.route : "home";
 }
 export function initRouter() {
   readRoute();
@@ -133,8 +207,7 @@ export function initRouter() {
   });
 }
 export function go(route, params = {}) {
-  const query = new URLSearchParams(params).toString();
-  const target = "#" + route + (query ? "?" + query : "");
+  const target = routeTarget(route, params).hash;
   if (location.hash !== target) location.hash = target;
   else readRoute();
   state.menuOpen = false;
@@ -156,6 +229,10 @@ export function runToastAction() {
 }
 export function open(type, id) {
   state.profileMenu = false;
+  if (desktop && ["deepseek", "outlook", "canvas"].includes(type)) {
+    close();
+    return go("settings", type === "outlook" ? { outlook: "1" } : {});
+  }
   state.overlay = { type, id };
 }
 export function close() {
@@ -194,9 +271,17 @@ export function openMaterial(m) {
     open("material", m.id);
     return;
   }
+  if (desktop) return toast("请同步课程后再打开这份资料。");
   if (m?.source) window.open(m.source, "_blank", "noopener");
   else toast(`演示资料：连接 Canvas 后可直接打开“${m?.title}”`);
 }
+export function showPriorityMail() {
+  state.inbox.filter = "priority";
+  state.inbox.selected = null;
+  state.inbox.readerOpen = false;
+  go("mail-reader", { tab: "priority" });
+}
+
 export function openMail(id) {
   const mail = state.mails.find((m) => m.id === id);
   if (!mail) return;
@@ -208,13 +293,13 @@ export function openMail(id) {
   state.inbox.readerOpen = true;
   state.inbox.showTranslation = state.preferences.chineseFirst;
   close();
-  go("inbox");
+  go("mail-reader", { tab: "priority" });
   autoAi(mail);
 }
 
 /** Optional: generate summary (and translation) when a real mail is opened. Off by default. */
 export function autoAi(mail) {
-  if (!mail?.live || !state.preferences.autoAi || !state.integration.deepseek.configured || state.aiBusy) return;
+  if (desktop || !mail?.live || !state.preferences.autoAi || !state.integration.deepseek.configured || state.aiBusy) return;
   if (!mail.summary) {
     rewriteMail("summarize", mail).then(() => {
       if (!mail.translation && state.preferences.chineseFirst) rewriteMail("translate", mail);
@@ -246,6 +331,7 @@ export async function copySummary(mail) {
 // ---------- server ----------
 let canvasConnection = 0;
 let outlookConnection = 0;
+let lastPriorityAttempt = 0;
 
 function clearCanvasSnapshot() {
   canvasConnection++;
@@ -258,6 +344,7 @@ function clearCanvasSnapshot() {
 
 function clearOutlookSnapshot() {
   outlookConnection++;
+  lastPriorityAttempt = 0;
   state.mails = [];
   state.events = [];
   Object.assign(state.mailSync, { busy: false, lastSync: null, error: null, errorCode: null, warnings: [] });
@@ -277,7 +364,7 @@ export async function loadStatus() {
     const data = await api("./api/integrations/status");
     if (current !== statusRequest) return;
     Object.assign(state.app, data.app || {}, {
-      browserEnabled: data.app?.browserEnabled === true,
+      browserEnabled: !desktop && data.app?.browserEnabled === true,
       workspaceStateSync: privateServer && data.app?.workspaceStateSync === true
     });
     enablePersonalTaskSync(Boolean(data.app?.personalTasksSync));
@@ -299,14 +386,16 @@ export async function loadStatus() {
     if (current === statusRequest) state.integration.loading = false;
   }
   if (state.integration.canvas.configured) syncCanvas({ silent: true });
-  if (state.integration.outlook.configured) syncOutlook({ silent: true });
+  if (browserPriority.value && state.route === "mail-reader" && state.routeParams.tab === "priority" && !state.routeParams.mail) ensurePriorityMail();
+  else if (state.integration.outlook.configured) syncOutlook({ silent: true });
 }
 
 export async function refreshWorkspace() {
   const jobs = [refreshWorkspaceState(), refreshPersonalTasks(), refreshPersonalSchedule()];
   if (isLive.value) jobs.push(syncCanvas({ force: true }));
   else if (privateServer && state.app.browserEnabled) jobs.push(syncBrowserCourses());
-  if (mailLive.value) jobs.push(syncOutlook({ force: true }));
+  // Reading a desktop Outlook page requires an explicit mail action.
+  if (mailLive.value && !desktopOutlook.value) jobs.push(syncOutlook({ force: true }));
   if (!isLive.value && !mailLive.value && !state.app.browserEnabled) {
     await loadStatus();
     if (!isLive.value && !mailLive.value) toast(privateServer ? "可在连接与设置中添加学校账号" : "连接学校账号后即可同步");
@@ -400,13 +489,13 @@ export async function changePrivateConnection(kind, method, body) {
     }
     await loadStatus();
     if (kind === "browser-courses") toast(method === "DELETE" ? "已停止从服务器 Chrome 同步课程和作业" : "已同步 Canvas 课程和作业");
-    else if (method === "DELETE") toast(kind === "browser-outlook" ? "已停止读取并移除导入的邮件" : "已断开直接连接");
-    else toast(kind === "browser-outlook" ? "已读取当前视图中的标记邮件" : "已保存日历订阅");
+    else if (method === "DELETE") toast(kind === "browser-outlook" ? "已停止读取并清除重点邮件缓存" : "已断开直接连接");
+    else toast(kind === "browser-outlook" ? "已恢复重点邮件读取" : "已保存日历订阅");
     return true;
   } catch (error) {
     if ((kind === "browser-canvas" || kind === "browser-outlook") && error.code === "BROWSER_VIEW_REQUIRED") {
       sync.error = canvas ? "请在服务器 Chrome 登录 Canvas 并打开日历订阅源弹窗，再回到这里导入。"
-        : "请在服务器 Chrome 登录 Outlook，并将邮件列表筛选为“已标记”后重试。";
+        : "暂时无法读取 Outlook 收件箱，请重试。";
     } else {
       sync.error = error.message;
     }
@@ -539,7 +628,7 @@ export async function rewriteMail(task, mail) {
       toast("DeepSeek 已重新翻译");
     }
   } catch (error) {
-    toast(error.code === "NOT_CONFIGURED" ? "请在服务器环境配置 DEEPSEEK_API_KEY 后重试" : error.message);
+    toast(error.code === "NOT_CONFIGURED" ? (desktop ? "请在连接与设置中启用 DeepSeek。" : "请在服务器环境配置 DEEPSEEK_API_KEY 后重试") : error.message);
   } finally {
     state.aiBusy = null;
   }
@@ -570,6 +659,7 @@ const AI_CACHE_KEY = "polyflow-ai-cache";
 const aiCache = readStorage(AI_CACHE_KEY, {});
 
 function rememberAi(id, patch) {
+  if (desktop) return;
   aiCache[id] = { ...(aiCache[id] || {}), ...patch, at: Date.now() };
   const ids = Object.keys(aiCache).sort((a, b) => aiCache[b].at - aiCache[a].at);
   for (const old of ids.slice(150)) delete aiCache[old];
@@ -604,11 +694,12 @@ function initials(name = "") {
 function toUiMail(m) {
   const paragraphs = (m.body || m.preview || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const match = courseFromText(`${m.subject} ${m.preview}`);
-  const cached = aiCache[m.id] || {};
+  const cached = (desktop ? state.mails.find(prev => prev.id === m.id && prev.preview === m.preview) : aiCache[m.id]) || {};
   return {
     id: m.id,
     live: true,
     source: initials(m.sender),
+    ...(desktopOutlook.value || browserPriority.value ? { sourceKey: m.sourceKey, sourceOrigin: m.sourceOrigin } : {}),
     sender: m.sender,
     senderEmail: m.senderEmail,
     subject: m.subject,
@@ -651,8 +742,8 @@ function toUiEvent(e) {
 function applyOutlookData(data) {
   state.mails = (data.mails || []).map(toUiMail);
   state.events = (data.events || []).map(toUiEvent);
-  state.mailSync.lastSync = data.fetchedAt || new Date().toISOString();
-  state.mailSync.warnings = data.warnings || [];
+  state.mailSync.lastSync = data.fetchedAt || (desktopOutlook.value || browserPriority.value ? null : new Date().toISOString());
+  state.mailSync.warnings = data.warnings?.length ? data.warnings : data.priorityComplete === false ? ["本次只读取了部分收件箱，可能还有其他重点邮件。"] : [];
   if (data.account) state.integration.outlook.account = data.account;
   if (!state.mails.some((m) => m.id === state.inbox.selected)) {
     state.inbox.selected = state.mails[0]?.id || null;
@@ -660,29 +751,83 @@ function applyOutlookData(data) {
   }
 }
 
+export function ensurePriorityMail() {
+  const o = state.integration.outlook;
+  if (!browserPriority.value || !state.integration.reachable || o.browserAutoPaused ||
+      state.mailSync.busy || state.mailSync.connecting) return;
+  if (!state.mailSync.lastSync && o.cached && o.configured && !lastPriorityAttempt &&
+      (Date.now() - Date.parse(o.fetchedAt) < 300000 || outlookNeedsLogin.value)) {
+    lastPriorityAttempt = Date.now();
+    // Hydrate a fresh cache (including a valid empty list) without touching Outlook.
+    return syncOutlook({ silent: true });
+  }
+  if (Date.now() - Math.max(lastPriorityAttempt, Date.parse(state.mailSync.lastSync) || 0) < 300000) return;
+  return syncOutlook({ force: true, silent: true });
+}
+
 export async function syncOutlook({ force = false, silent = false } = {}) {
   if (state.mailSync.busy) return;
-  if (!state.integration.outlook.configured) {
+  if (desktopOutlook.value && force && (!mailboxReady.value || mailboxBusy.value)) return;
+  const sharedBrowser = browserPriority.value && !state.integration.outlook.browserAutoPaused;
+  if (!state.integration.outlook.configured && !(force && sharedBrowser)) {
     if (privateServer && !silent) return go("settings");
     if (!silent) open("outlook");
     return;
   }
   const connection = outlookConnection;
+  if (force && sharedBrowser) lastPriorityAttempt = Date.now();
   state.mailSync.busy = true;
   state.mailSync.error = null;
   state.mailSync.errorCode = null;
   try {
     const data = await api(`./api/outlook/sync${force ? "?refresh=1" : ""}`);
     if (connection !== outlookConnection) return;
+    if (sharedBrowser && data.source === "browser" && data.cached && data.fetchedAt) Object.assign(state.integration.outlook, {
+      configured: true, source: "browser", connectionId: data.connectionId, cached: data.cached,
+      fetchedAt: data.fetchedAt, browserNeedsLogin: data.warningCode === "OUTLOOK_LOGIN_REQUIRED" ||
+        (!force && !data.warningCode && state.integration.outlook.browserNeedsLogin)
+    });
     applyOutlookData(data);
-    if (!silent) toast(`邮件已同步，${data.counts?.unread ?? 0} 封未读`);
+    if (sharedBrowser && data.warningCode) state.mailSync.errorCode = data.warningCode;
+    if (!silent && !data.warningCode && !data.warnings?.length) toast(`邮件已同步，${data.counts?.unread ?? 0} 封未读`);
   } catch (error) {
     if (connection !== outlookConnection) return;
+    if (desktopOutlook.value && error.code === "OUTLOOK_LOGIN_REQUIRED") state.integration.outlook.needsLogin = true;
+    if (sharedBrowser) state.integration.outlook.browserNeedsLogin = error.code === "OUTLOOK_LOGIN_REQUIRED";
     state.mailSync.error = error.message;
     state.mailSync.errorCode = error.code || null;
     if (!silent) toast(error.message);
   } finally {
     if (connection === outlookConnection) state.mailSync.busy = false;
+  }
+}
+
+// The workbench never handles a Microsoft password. The desktop process owns
+// the local Outlook window and resolves original messages by snapshot ID.
+export async function useMailbox(action, id) {
+  if (!desktopOutlook.value || mailboxBusy.value || !["login", "show", "remove", "locate"].includes(action)) return;
+  const windowAction = action === "show" || action === "locate";
+  if (windowAction && !mailboxReady.value) return;
+  if (action === "locate" && !state.mails.some(m => m.id === id)) return;
+  const sync = state.mailSync;
+  sync.connecting = action;
+  sync.error = sync.errorCode = null;
+  try {
+    await api("./api/desktop/outlook-web" + (windowAction ? "/" + action : ""), {
+      method: action === "remove" ? "DELETE" : "POST",
+      body: action === "locate" ? { id } : undefined
+    });
+    if (!windowAction) {
+      clearOutlookSnapshot();
+      await loadStatus();
+      if (state.integration.reachable) toast(action === "login" ? "已连接" : "已断开直接连接", { tone: "success" });
+    }
+  } catch (error) {
+    if (error.code === "OUTLOOK_LOGIN_REQUIRED") state.integration.outlook.needsLogin = true;
+    sync.error = error.message;
+    sync.errorCode = error.code;
+  } finally {
+    sync.connecting = null;
   }
 }
 

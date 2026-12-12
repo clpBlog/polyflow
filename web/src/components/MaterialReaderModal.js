@@ -1,8 +1,9 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import Icon from "./Icon.js";
+import DesktopPdf from "./DesktopPdf.js";
 import { CourseTag } from "./ui.js";
 import { materialType } from "./MaterialCard.js";
-import { close, state, toggleSaved } from "../store.js";
+import { close, desktop, open, state, toggleSaved } from "../store.js";
 import { saveSchoolLoginCredentials, schoolLoginState } from "../schoolLogin.js";
 import { api } from "../utils.js";
 
@@ -15,7 +16,7 @@ function formatSize(bytes) {
 
 export default {
   name: "MaterialReaderModal",
-  components: { Icon, CourseTag },
+  components: { Icon, CourseTag, DesktopPdf },
   props: { id: { type: String, required: true } },
   setup(props) {
     const m = computed(() => state.materials.find(item => item.id === props.id) || { id: props.id, title: "课程资料", course: "" });
@@ -31,6 +32,12 @@ export default {
     const aiError = ref("");
     const quizLoading = ref(false);
     const quizError = ref("");
+    const quizSaving = ref(false);
+    const quizSaveError = ref("");
+    const quizConfirm = ref("");
+    const retryQuestion = ref(-1);
+    const quizLanguage = ref("zh");
+    const en = computed(() => state.preferences.language === "en");
     const userAnswers = reactive({});
     const noteText = ref("");
     const noteSaving = ref(false);
@@ -43,12 +50,17 @@ export default {
     let quizAbort = null;
     let noteTimer = null;
 
-    const needsSchoolAuth = computed(() =>
+    const needsSchoolAuth = computed(() => desktop ? errorCode.value === "CANVAS_BROWSER_LOGIN_REQUIRED" :
       ["CANVAS_BROWSER_LOGIN_REQUIRED", "SCHOOL_LOGIN_UNCONFIGURED", "INVALID_SCHOOL_CREDENTIALS", "MATERIAL_SOURCE_UNAVAILABLE"].includes(errorCode.value)
     );
 
+    function signIn() {
+      state.integration.canvas.browserNeedsLogin = true;
+      open("canvas");
+    }
+
     async function submitSchoolLogin() {
-      if (schoolLoginState.saving) return;
+      if (desktop || schoolLoginState.saving) return;
       const res = await saveSchoolLoginCredentials(schoolUsername.value.trim(), schoolPassword.value);
       if (res.ok) {
         schoolPassword.value = "";
@@ -116,26 +128,43 @@ export default {
       });
     });
 
-    function clearUserAnswers() {
+    function applyPractice(data) {
       for (const k of Object.keys(userAnswers)) delete userAnswers[k];
+      Object.assign(userAnswers, data.quizAnswers || {});
+      retryQuestion.value = -1;
+      quizConfirm.value = quizSaveError.value = "";
     }
 
-    async function load(refresh = false) {
+    function answered(qi) {
+      return userAnswers[qi] !== undefined && retryQuestion.value !== qi;
+    }
+
+    function notifyLearning() {
+      window.dispatchEvent?.(new Event("polyflow:learning-changed"));
+    }
+
+    async function load(refresh = false, openQuiz = false) {
       inspectAbort?.abort();
+      quizAbort?.abort();
+      aiAbort?.abort();
       const ctrl = new AbortController();
       inspectAbort = ctrl;
       loading.value = true;
-      error.value = "";
+      error.value = quizError.value = aiError.value = "";
       errorCode.value = "";
       try {
-        const lang = state.preferences.language === "en" ? "en" : "zh";
+        const review = state.overlay?.id === props.id && state.overlay.quiz;
+        const lang = review && ["en", "zh"].includes(state.overlay.quizLanguage)
+          ? state.overlay.quizLanguage : en.value ? "en" : "zh";
         const query = `id=${encodeURIComponent(props.id)}&lang=${lang}${refresh ? "&refresh=1" : ""}`;
         const data = await api(`./api/materials/inspect?${query}`, { signal: ctrl.signal });
         if (ctrl.signal.aborted) return;
         doc.value = data;
         noteText.value = data.note || "";
-        clearUserAnswers();
-        if (data.canInlinePdf && !isNarrow) tab.value = "pdf";
+        quizLanguage.value = lang;
+        applyPractice(data);
+        if ((openQuiz || review) && data.quiz?.length) tab.value = "quiz";
+        else if (data.canInlinePdf && (desktop || !isNarrow)) tab.value = "pdf";
         else tab.value = "parsed";
       } catch (err) {
         if (ctrl.signal.aborted) return;
@@ -174,38 +203,64 @@ export default {
     }
 
     async function startQuiz(regenerate = false) {
-      if (quizLoading.value) return;
+      if (quizLoading.value || quizSaving.value || loading.value) return;
       tab.value = "quiz";
       if (!regenerate && quizQuestions.value.length) return;
+      if (regenerate && quizScore.value.answered && quizConfirm.value !== "new") {
+        quizConfirm.value = "new";
+        return;
+      }
       quizAbort?.abort();
       const ctrl = new AbortController();
       quizAbort = ctrl;
       quizLoading.value = true;
-      quizError.value = "";
-      if (regenerate) clearUserAnswers();
+      quizError.value = quizConfirm.value = quizSaveError.value = "";
       try {
-        const language = state.preferences.language === "en" ? "en" : "zh";
         const res = await api("./api/materials/quiz", {
           method: "POST",
-          body: { id: props.id, language, regenerate },
+          body: { id: props.id, language: quizLanguage.value, regenerate, quizRevision: doc.value.quizRevision || "" },
           signal: ctrl.signal
         });
         if (!ctrl.signal.aborted && doc.value && Array.isArray(res?.quiz)) {
-          clearUserAnswers();
-          doc.value = { ...doc.value, quiz: res.quiz };
+          doc.value = { ...doc.value, ...res };
+          applyPractice(res);
+          notifyLearning();
         }
       } catch (err) {
         if (!ctrl.signal.aborted) {
-          quizError.value = err?.message || "自测题生成未能完成，请重试。";
+          if (err?.code === "MATERIAL_QUIZ_CHANGED" || quizQuestions.value.length) {
+            quizSaveError.value = err?.code === "MATERIAL_QUIZ_CHANGED" ? "conflict" : "generate";
+          } else quizError.value = err?.message || "自测题生成未能完成，请重试。";
         }
       } finally {
         if (quizAbort === ctrl) quizLoading.value = false;
       }
     }
 
+    async function savePractice(clear, questionIndex, optionIndex) {
+      if (!doc.value || quizSaving.value || quizLoading.value || loading.value) return;
+      const { id, quizRevision } = doc.value;
+      quizSaving.value = true;
+      quizConfirm.value = quizSaveError.value = "";
+      try {
+        const data = await api("./api/materials/quiz", {
+          method: clear ? "DELETE" : "PUT",
+          body: { id, language: quizLanguage.value, quizRevision, questionIndex, optionIndex }
+        });
+        if (doc.value?.id === id && doc.value?.quizRevision === quizRevision) {
+          doc.value = { ...doc.value, ...data };
+          applyPractice(data);
+        }
+        notifyLearning();
+      } catch (err) {
+        if (doc.value?.id === id) quizSaveError.value = err?.code === "MATERIAL_QUIZ_CHANGED" ? "conflict" : "save";
+      } finally {
+        quizSaving.value = false;
+      }
+    }
+
     function chooseOption(qIdx, optIdx) {
-      if (userAnswers[qIdx] !== undefined) return;
-      userAnswers[qIdx] = optIdx;
+      if (!answered(qIdx)) return savePractice(false, qIdx, optIdx);
     }
 
     async function flushNote() {
@@ -214,15 +269,17 @@ export default {
       if (!doc.value) return;
       noteSaving.value = true;
       try {
-        const targetId = props.id;
+        const targetId = doc.value.id;
+        const note = noteText.value;
         await api("./api/materials/note", {
           method: "PUT",
-          body: { id: targetId, note: noteText.value }
+          body: { id: targetId, note }
         });
-        if (doc.value && doc.value.id === targetId) {
-          doc.value.note = noteText.value;
+        if (doc.value?.id === targetId && noteText.value === note) {
+          doc.value.note = note;
+          noteSavedAt.value = true;
         }
-        noteSavedAt.value = true;
+        notifyLearning();
       } catch {
         // Keep draft in textarea on transient failure
       } finally {
@@ -260,8 +317,9 @@ export default {
     });
 
     return {
-      m, state, saved, kind, loading, error, errorCode, doc, tab, searchTerm,
+      m, state, desktop, signIn, saved, kind, loading, error, errorCode, doc, tab, searchTerm,
       aiLoading, aiError, quizLoading, quizError, quizQuestions, quizScore, userAnswers,
+      quizSaving, quizSaveError, quizConfirm, savePractice, retryQuestion, answered, en,
       noteText, noteSaving, noteSavedAt,
       schoolUsername, schoolPassword, schoolLoginState, needsSchoolAuth,
       hasParsedContent, pdfUrl, downloadUrl, externalHref, sizeLabel,
@@ -289,8 +347,8 @@ export default {
             <a v-if="doc?.hasBinary" class="btn primary mat-btn-sm" :href="downloadUrl" download>
               <Icon name="download" :size="15" /><span>{{ $t('直接下载') }}</span>
             </a>
-            <a v-if="externalHref" class="btn ghost mat-btn-sm" :href="externalHref" target="_blank" rel="noopener noreferrer" :title="$t('在 Canvas 打开原页面')">
-              <Icon name="external" :size="14" /><span>Canvas</span>
+            <a v-if="externalHref && (!desktop || (!error && (doc?.canInlinePdf || hasParsedContent)))" class="btn ghost mat-btn-sm" :href="externalHref" target="_blank" rel="noopener noreferrer" :title="$t(desktop ? '在浏览器中打开' : '在 Canvas 打开原页面')">
+              <Icon name="external" :size="14" /><span>{{ desktop ? $t('在浏览器中打开') : 'Canvas' }}</span>
             </a>
             <button class="icon-btn" type="button" :aria-label="$t('关闭')" @click="close()"><Icon name="close" /></button>
           </div>
@@ -302,13 +360,14 @@ export default {
               <Icon name="file" :size="14" />{{ $t('原件预览 (PDF)') }}
             </button>
             <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='parsed'" :class="{on:tab==='parsed'}" @click="tab='parsed'">
-              <Icon name="book" :size="14" />{{ $t('Python 精读') }}
+              <Icon name="book" :size="14" />{{ $t(desktop ? '正文' : 'Python 精读') }}
             </button>
-            <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='ai'" :class="{on:tab==='ai'}" @click="doc.summary ? (tab='ai') : summarize()">
+            <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='ai'" :class="{on:tab==='ai'}" @click="desktop || doc.summary ? (tab='ai') : summarize()">
               <Icon name="sparkles" :size="14" />{{ $t('重点提炼') }}
             </button>
-            <button v-if="hasParsedContent" type="button" role="tab" :aria-selected="tab==='quiz'" :class="{on:tab==='quiz'}" @click="startQuiz(false)">
-              <Icon name="task" :size="14" />{{ $t('AI 自测闪卡') }}
+            <button v-if="hasParsedContent || quizQuestions.length" type="button" role="tab" :aria-selected="tab==='quiz'" :class="{on:tab==='quiz'}" @click="desktop ? (tab='quiz') : startQuiz(false)">
+              <Icon name="task" :size="14" />{{ doc.sampleQuiz ? (en ? 'Sample quiz' : '示例自测') : $t('AI 自测闪卡') }}
+              <span v-if="quizScore.answered" class="mat-quiz-count">{{ quizScore.answered }}/{{ quizScore.total }}</span>
             </button>
             <button type="button" role="tab" :aria-selected="tab==='note'" :class="{on:tab==='note'}" @click="tab='note'">
               <Icon name="edit" :size="14" />{{ $t('随手笔记') }}<i v-if="noteText.trim()" class="mat-note-dot" aria-hidden="true"></i>
@@ -319,7 +378,7 @@ export default {
               <Icon name="search" :size="14" />
               <input v-model="searchTerm" type="search" :placeholder="$t('在课件正文中搜索…')" autocomplete="off" />
             </label>
-            <button v-if="m.live" type="button" class="mat-refresh-btn" :disabled="loading" :title="$t('重新从 Canvas 抓取')" @click="load(true)">
+            <button v-if="m.live" type="button" class="mat-refresh-btn" :disabled="loading || quizSaving || quizLoading" :title="$t('重新从 Canvas 抓取')" @click="load(true)">
               <Icon name="refresh" :size="14" :class="{spin:loading}" />
             </button>
           </div>
@@ -328,14 +387,14 @@ export default {
         <div class="mat-reader-body">
           <div v-if="loading" class="mat-state">
             <span class="mat-spinner"><Icon name="refresh" :size="24" class="spin" /></span>
-            <strong>{{ $t('正在通过服务端 Python 抓取并解析课件…') }}</strong>
-            <p>{{ $t('首次打开会从已登录的课程会话拉取文件并缓存到工作台，之后秒开无需等待。') }}</p>
+            <strong>{{ $t(desktop ? '正在读取课程资料…' : '正在通过服务端 Python 抓取并解析课件…') }}</strong>
+            <p v-if="!desktop">{{ $t('首次打开会从已登录的课程会话拉取文件并缓存到工作台，之后秒开无需等待。') }}</p>
           </div>
 
           <div v-else-if="error" class="mat-state mat-error">
             <Icon name="alert" :size="26" />
             <strong>{{ $t(error) }}</strong>
-            <form v-if="needsSchoolAuth" class="mat-login-box" @submit.prevent="submitSchoolLogin">
+            <form v-if="needsSchoolAuth && !desktop" class="mat-login-box" @submit.prevent="submitSchoolLogin">
               <h4><Icon name="lock" :size="15" />{{ $t('学校账号自动登录（Python 直连）') }}</h4>
               <p>{{ $t('填写一次学号 / NetID 与密码（服务端加密保存），Python 将自动完成学校认证并直接打开课件，后续过期也会自动重登。') }}</p>
               <div class="mat-login-fields">
@@ -348,12 +407,13 @@ export default {
               </button>
             </form>
             <div class="mat-state-actions">
+              <button v-if="desktop && needsSchoolAuth" type="button" class="btn primary mat-school-login" @click="signIn">{{ $t('重新登录') }}</button>
               <button type="button" class="btn" :class="needsSchoolAuth ? 'ghost' : 'primary'" @click="load(true)"><Icon name="refresh" :size="15" />{{ $t('重试读取') }}</button>
-              <a v-if="errorCode==='CANVAS_BROWSER_LOGIN_REQUIRED' && state.app.browserEnabled" class="btn ghost" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer">
+              <a v-if="!desktop && errorCode==='CANVAS_BROWSER_LOGIN_REQUIRED' && state.app.browserEnabled" class="btn ghost" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer">
                 <Icon name="external" :size="14" />{{ $t('打开服务器 Chrome 验证') }}
               </a>
               <a v-if="externalHref" class="btn ghost" :href="externalHref" target="_blank" rel="noopener noreferrer">
-                <Icon name="external" :size="14" />{{ $t('前往 Canvas 原链接') }}
+                <Icon name="external" :size="14" />{{ $t(desktop ? '在浏览器中打开' : '前往 Canvas 原链接') }}
               </a>
             </div>
           </div>
@@ -363,11 +423,11 @@ export default {
               <header class="mat-note-head">
                 <div>
                   <h3><Icon name="edit" :size="15" />{{ $t('本篇讲义随手笔记') }}</h3>
-                  <p>{{ $t('笔记自动跨手机与电脑加密保存在你的服务器中，复习时随时翻阅。') }}</p>
+                  <p>{{ $t(desktop ? '笔记自动保存在这台电脑上。' : '笔记自动保存在工作台中。') }}</p>
                 </div>
                 <span class="mat-note-status">
                   <template v-if="noteSaving">{{ $t('正在保存…') }}</template>
-                  <template v-else-if="noteSavedAt">{{ $t('✓ 已同步保存') }}</template>
+                  <template v-else-if="noteSavedAt">{{ $t(desktop ? '已保存' : '✓ 已同步保存') }}</template>
                   <template v-else>{{ $t('{0} 字', noteText.length) }}</template>
                 </span>
               </header>
@@ -383,6 +443,12 @@ export default {
           </div>
 
           <div v-else-if="tab === 'quiz'" class="mat-ai-pane">
+            <div v-if="quizSaveError" role="alert" class="mat-quiz-notice">
+              <span v-if="quizSaveError === 'conflict'">{{ en ? 'Your quiz changed. Reload to see the latest answers.' : '自测题或进度已更新，请重新载入。' }}</span>
+              <span v-else-if="quizSaveError === 'generate'">{{ en ? 'Could not generate a new set. Your previous answers are still available.' : '未能生成新题，原有作答仍保留。' }}</span>
+              <span v-else>{{ en ? 'Could not confirm the save. Reload to check your progress.' : '未能确认保存结果，请重新载入查看进度。' }}</span>
+              <button type="button" class="btn ghost mat-btn-sm" @click="load(false, true)">{{ $t('重新载入') }}</button>
+            </div>
             <div v-if="quizLoading" class="mat-state">
               <span class="mat-spinner"><Icon name="sparkles" :size="24" class="spin" /></span>
               <strong>{{ $t('DeepSeek 正在根据本讲正文出题（单选 + 判断）…') }}</strong>
@@ -396,12 +462,25 @@ export default {
             <div v-else-if="quizQuestions.length" class="mat-quiz-list">
               <header class="mat-quiz-bar">
                 <div>
-                  <strong>{{ $t('共 {0} 道考前自测题', quizScore.total) }}</strong>
+                  <strong>{{ doc.sampleQuiz ? (en ? 'Offline sample quiz' : '离线示例自测') : $t('共 {0} 道考前自测题', quizScore.total) }}</strong>
                   <span class="mat-quiz-score">{{ $t('已答 {0}/{1} · 答对 {2} 题', quizScore.answered, quizScore.total, quizScore.correct) }}</span>
                 </div>
-                <button type="button" class="btn ghost mat-btn-sm" :disabled="quizLoading || !state.integration.deepseek.configured" @click="startQuiz(true)">
-                  <Icon name="refresh" :size="14" />{{ $t('换一组新题') }}
-                </button>
+                <div v-if="!quizConfirm" class="mat-quiz-tools">
+                  <span role="status">{{ quizSaving ? $t('正在保存…') : quizScore.answered ? $t('已保存') : (en ? 'Answers save automatically' : '作答自动保存') }}</span>
+                  <button v-if="quizScore.answered" type="button" class="btn ghost mat-btn-sm" :disabled="quizSaving" @click="quizConfirm='clear'">
+                    <Icon name="trash" :size="14" />{{ en ? 'Clear answers' : '清空作答' }}
+                  </button>
+                  <button v-if="!doc.sampleQuiz" type="button" class="btn ghost mat-btn-sm" :disabled="quizSaving || !state.integration.deepseek.configured" @click="startQuiz(true)">
+                    <Icon name="refresh" :size="14" />{{ $t('换一组新题') }}
+                  </button>
+                </div>
+                <div v-else class="mat-quiz-tools">
+                  <span>{{ quizConfirm === 'clear'
+                    ? (en ? 'Clear answers and keep these questions?' : '清空本组作答并保留题目？')
+                    : (en ? 'Replace these questions and clear their answers?' : '换题将清空本组作答，继续吗？') }}</span>
+                  <button type="button" class="btn ghost mat-btn-sm" @click="quizConfirm=''">{{ $t('取消') }}</button>
+                  <button type="button" class="btn primary mat-btn-sm" @click="quizConfirm === 'clear' ? savePractice(true) : startQuiz(true)">{{ en ? 'Confirm' : '确认' }}</button>
+                </div>
               </header>
 
               <article v-for="(q, qi) in quizQuestions" :key="qi" class="mat-quiz-card">
@@ -412,27 +491,33 @@ export default {
                     :key="oi"
                     type="button"
                     class="mat-quiz-opt"
+                    :disabled="quizSaving || !!quizConfirm || answered(qi)"
                     :class="{
-                      correct: userAnswers[qi] !== undefined && oi === q.answerIndex,
-                      wrong: userAnswers[qi] === oi && oi !== q.answerIndex,
-                      dim: userAnswers[qi] !== undefined && oi !== q.answerIndex && userAnswers[qi] !== oi
+                      correct: answered(qi) && oi === q.answerIndex,
+                      wrong: answered(qi) && userAnswers[qi] === oi && oi !== q.answerIndex,
+                      dim: answered(qi) && oi !== q.answerIndex && userAnswers[qi] !== oi
                     }"
                     @click="chooseOption(qi, oi)"
                   >
                     <span>{{ opt }}</span>
-                    <b v-if="userAnswers[qi] !== undefined && oi === q.answerIndex">✓</b>
-                    <b v-else-if="userAnswers[qi] === oi && oi !== q.answerIndex">✕</b>
+                    <b v-if="answered(qi) && oi === q.answerIndex">✓</b>
+                    <b v-else-if="answered(qi) && userAnswers[qi] === oi && oi !== q.answerIndex">✕</b>
                   </button>
                 </div>
-                <div v-if="userAnswers[qi] !== undefined && q.explanation" class="mat-quiz-exp">
+                <div v-if="answered(qi) && q.explanation" class="mat-quiz-exp">
                   <strong>{{ userAnswers[qi] === q.answerIndex ? $t('✅ 回答正确：') : $t('💡 考点解析：') }}</strong>{{ q.explanation }}
                 </div>
+                <button v-if="answered(qi) && userAnswers[qi] !== q.answerIndex" type="button" class="btn ghost mat-btn-sm mat-quiz-retry"
+                  :disabled="quizSaving || !!quizConfirm" @click="retryQuestion=qi">
+                  <Icon name="refresh" :size="14" />{{ en ? 'Retry this question' : '重练这道错题' }}
+                </button>
               </article>
             </div>
             <div v-else class="mat-state">
               <Icon name="task" :size="26" />
               <strong>{{ $t('基于本篇讲义生成考前自测题') }}</strong>
-              <p>{{ $t('由 AI 结合讲义原文生成 5 道高仿真单选与判断题，点击选项即可即时核对答案与解析。') }}</p>
+              <p>{{ $t(desktop ? '生成自测题时，课件正文会发送给 DeepSeek。' : '由 AI 结合讲义原文生成 5 道高仿真单选与判断题，点击选项即可即时核对答案与解析。') }}</p>
+              <p v-if="desktop && !state.integration.deepseek.configured">{{ $t('请在连接与设置中启用 DeepSeek。') }}</p>
               <button type="button" class="btn primary" :disabled="!state.integration.deepseek.configured" @click="startQuiz(true)">
                 <Icon name="sparkles" :size="15" />{{ $t('立即生成 5 道自测题') }}
               </button>
@@ -445,17 +530,19 @@ export default {
             <p>{{ $t(doc.warning || '该条目为外部链接、在线视频或互动课程工具，没有可解析的静态文档正文。') }}</p>
             <div class="mat-state-actions">
               <a v-if="externalHref" class="btn primary" :href="externalHref" target="_blank" rel="noopener noreferrer">
-                <Icon name="external" :size="15" />{{ $t('在新标签页打开') }}
+                <Icon name="external" :size="15" />{{ $t(desktop ? '在浏览器中打开' : '在新标签页打开') }}
               </a>
             </div>
           </div>
 
-          <iframe v-else-if="tab === 'pdf' && doc?.canInlinePdf" class="mat-pdf-frame" :src="pdfUrl" :title="m.title"></iframe>
+          <template v-else-if="tab === 'pdf' && doc?.canInlinePdf">
+            <iframe v-if="!desktop" class="mat-pdf-frame" :src="pdfUrl" :title="m.title"></iframe>
+          </template>
 
           <div v-else-if="tab === 'ai'" class="mat-ai-pane">
             <div v-if="aiLoading" class="mat-state">
               <span class="mat-spinner"><Icon name="sparkles" :size="24" /></span>
-              <strong>{{ $t('DeepSeek 正在阅读 Python 提取的课件正文并提炼考点…') }}</strong>
+              <strong>{{ $t(desktop ? 'DeepSeek 正在提炼重点…' : 'DeepSeek 正在阅读 Python 提取的课件正文并提炼考点…') }}</strong>
             </div>
             <div v-else-if="aiError" class="mat-state mat-error">
               <Icon name="alert" :size="24" />
@@ -479,7 +566,8 @@ export default {
             <div v-else class="mat-state">
               <Icon name="sparkles" :size="26" />
               <strong>{{ $t('基于课件正文一键提炼重点') }}</strong>
-              <p>{{ $t('利用 Python 解析出的讲义文本，让 DeepSeek 总结核心框架、关键概念与复习提示。') }}</p>
+              <p>{{ $t(desktop ? '提炼重点时，课件正文会发送给 DeepSeek。' : '利用 Python 解析出的讲义文本，让 DeepSeek 总结核心框架、关键概念与复习提示。') }}</p>
+              <p v-if="desktop && !state.integration.deepseek.configured">{{ $t('请在连接与设置中启用 DeepSeek。') }}</p>
               <button type="button" class="btn primary" :disabled="!state.integration.deepseek.configured" @click="summarize">
                 <Icon name="sparkles" :size="15" />{{ $t('立即提炼重点') }}
               </button>
@@ -534,9 +622,11 @@ export default {
             <p>{{ $t('该文件可能是纯图片扫描件或特殊二进制格式，未能提取出纯文本段落。') }}</p>
             <div class="mat-state-actions">
               <a v-if="doc?.hasBinary" class="btn primary" :href="downloadUrl" download><Icon name="download" :size="15" />{{ $t('直接下载文件') }}</a>
-              <a v-if="externalHref" class="btn ghost" :href="externalHref" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="14" />{{ $t('前往 Canvas 查看') }}</a>
+              <a v-if="externalHref" class="btn ghost" :href="externalHref" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="14" />{{ $t(desktop ? '在浏览器中打开' : '前往 Canvas 查看') }}</a>
             </div>
           </div>
+          <DesktopPdf v-if="desktop && !loading && !error && doc?.canInlinePdf" v-show="tab === 'pdf'"
+            :src="pdfUrl" :title="m.title" @retry="load(true)" @signin="signIn" />
         </div>
       </div>
     </div>`

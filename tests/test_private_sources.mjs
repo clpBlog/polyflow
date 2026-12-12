@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { createPrivateServer } from "../server/private-server.mjs";
+import { createPrivateSources } from "../server/private-sources.mjs";
 
 const origin = "https://planner.example.test";
 const campus = "https://school.example.test";
@@ -25,8 +26,11 @@ async function browserFixture(t) {
   const socket = join(directory, "view.sock");
   const replies = new Map();
   const calls = [];
-  const server = createServer((req, res) => {
-    calls.push({ method: req.method, path: req.url, authorization: req.headers.authorization, cookie: req.headers.cookie });
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    calls.push({ method: req.method, path: req.url, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : null,
+      authorization: req.headers.authorization, cookie: req.headers.cookie });
     const [status, data] = replies.get(req.url) || [409, { message: "请先在服务器浏览器中打开对应视图。" }];
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(data));
@@ -364,6 +368,199 @@ test("browser material snapshots replace readable courses and retain empty unava
   assert.equal(other.counts.materials, 0);
 });
 
+test("shared Outlook session reads on first priority visit, distinguishes login and empty results and honours pause", async t => {
+  const helper = await browserFixture(t);
+  const w = await workspace(t, true, { browserSocket: helper.socket });
+  const mail = "/api/outlook/sync";
+  const refresh = () => w.call(mail + "?refresh=1");
+  const status = async () => (await w.call(settings)).body.outlook;
+  const file = join(w.dataRoot, "private", "browser-outlook.json");
+  assert.equal((await status()).browserAutoAvailable, true);
+  assert.equal((await status()).configured, false);
+  assert.equal((await w.call(mail)).status, 404);
+  assert.equal(helper.calls.length, 0);
+  await assert.rejects(readFile(file), {code: "ENOENT"});
+  helper.replies.set("/outlook/scan", [409, { code: "OUTLOOK_LOGIN_REQUIRED", message: "remote diagnostics" }]);
+  assert.equal((await refresh()).body.code, "OUTLOOK_LOGIN_REQUIRED");
+  assert.equal((await status()).browserNeedsLogin, true);
+  assert.equal((await status()).cached, false);
+  assert.equal(helper.calls.length, 1);
+  const first = { fetchedAt: new Date().toISOString(), mails: [], priorityComplete: false };
+  helper.replies.set("/outlook/scan", [200, first]);
+  assert.equal((await refresh()).body.code, "OUTLOOK_PRIORITY_LIST");
+  assert.equal((await status()).configured, false);
+  helper.replies.set("/outlook/scan", [200, { ...first, priorityComplete: true }]);
+  const [a, b] = await Promise.all([refresh(), refresh()]);
+  assert.equal(a.status, 200);
+  assert.deepEqual(a.body, b.body);
+  assert.equal(a.body.source, "browser");
+  assert.equal(a.body.counts.mails, 0);
+  assert.equal((await status()).cached, true);
+  assert.equal((await status()).fetchedAt, first.fetchedAt);
+  assert.equal((await status()).needsLogin, false);
+  assert.equal(helper.calls.length, 3);
+  const ready = { ...first, priorityComplete: true, mails: [{ id: "first", subject: "Notice", flagged: true }] };
+  helper.replies.set("/outlook/scan", [200, ready]);
+  assert.deepEqual((await refresh()).body.mails.map(m => m.id), ["first"]);
+  const part = { ...first, mails: [{ id: "new", subject: "Another", important: true }] };
+  helper.replies.set("/outlook/scan", [200, part]);
+  const partial = (await refresh()).body;
+  assert.deepEqual(partial.mails.map(m => m.id), ["new", "first"]);
+  assert.equal(partial.priorityComplete, false);
+  assert.ok(partial.warnings.length);
+  helper.replies.set("/outlook/scan", [409, { code: "OUTLOOK_LOGIN_REQUIRED" }]);
+  const stale = (await refresh()).body;
+  assert.deepEqual(stale.mails, partial.mails);
+  assert.equal(stale.warningCode, "OUTLOOK_LOGIN_REQUIRED");
+  assert.equal(stale.fetchedAt, partial.fetchedAt);
+  w.restart();
+  assert.equal((await status()).browserNeedsLogin, true);
+  assert.deepEqual((await w.call(mail)).body, stale);
+  assert.equal(helper.calls.length, 6);
+  helper.replies.set("/outlook/scan", [200, { ...first, priorityComplete: true }]);
+  assert.deepEqual((await refresh()).body.mails, []);
+  assert.equal((await w.call(browserOutlook, "DELETE")).status, 200);
+  w.restart();
+  assert.equal((await status()).browserAutoAvailable, false);
+  assert.equal((await status()).browserAutoPaused, true);
+  assert.equal((await refresh()).status, 404);
+  assert.equal(helper.calls.length, 7);
+  assert.equal((await w.call(browserOutlook, "POST")).status, 200);
+  assert.equal((await status()).browserAutoPaused, false);
+  assert.equal(helper.calls.length, 8);
+  assert.ok(helper.calls.every(r => r.method === "POST" && r.path === "/outlook/scan" && !r.authorization && !r.cookie));
+  for (const req of helper.calls) assert.deepEqual(req.body, { mode: "priority" });
+});
+
+test("background refresh starts only after first success and a device import takes priority over the shared session", async t => {
+  const helper = await browserFixture(t);
+  const w = await workspace(t, true, { browserSocket: helper.socket });
+  const directory = join(w.dataRoot, "private");
+  const provider = createPrivateSources({ directory, origin, canvasBaseUrl: campus, browserSocket: helper.socket });
+  const scheduled = () => provider.refresh("outlook", false, true);
+  assert.equal(await scheduled(), null);
+  assert.equal(helper.calls.length, 0);
+  const fetchedAt = new Date().toISOString();
+  helper.replies.set("/outlook/scan", [200, { fetchedAt, priorityComplete: true,
+    mails: [{ id: "shared", subject: "Shared", flagged: true }] }]);
+  const refresh = "/api/outlook/sync?refresh=1";
+  assert.equal((await w.call(refresh)).body.source, "browser");
+  assert.equal((await scheduled()).mails[0].id, "shared");
+  assert.equal(helper.calls.length, 1);
+  const file = join(directory, "browser-outlook.json");
+  const saved = JSON.parse(await readFile(file));
+  saved.checkedAt = "2000-01-01T00:00:00.000Z";
+  await writeFile(file, JSON.stringify(saved));
+  await scheduled();
+  assert.equal(helper.calls.length, 2);
+  const upload = await w.call("/api/device-sync/outlook", "PUT", { fetchedAt, mails: [{ id: "device", subject: "Device", flagged: true }] },
+    { authorization: "Bearer " + w.syncKey });
+  assert.equal(upload.status, 200);
+  assert.equal((await w.call(settings)).body.outlook.source, "device");
+  assert.deepEqual((await w.call(refresh)).body.mails.map(m => m.id), ["device"]);
+  assert.equal(helper.calls.length, 2);
+});
+
+test("on-demand priority shares bounded busy retries and keeps the last successful snapshot", async t => {
+  const helper = await browserFixture(t);
+  const w = await workspace(t);
+  const directory = join(w.dataRoot, "private");
+  const fetchedAt = new Date().toISOString();
+  const success = [200, { fetchedAt, priorityComplete:true, mails:[{ id:"saved", subject:"Notice", flagged:true }] }];
+  const busy = [409, { code:"BROWSER_BUSY" }];
+  const route = "/outlook/scan";
+  const waits = [];
+  let recover = true;
+  const provider = createPrivateSources({ directory, origin, canvasBaseUrl:campus, browserSocket:helper.socket,
+    waitForBrowser: async delay => {
+      waits.push(delay);
+      if (recover && waits.length === 2) helper.replies.set(route, success);
+    } });
+  const visit = () => provider.refresh("outlook", true);
+  helper.replies.set(route, busy);
+  const [a,b] = await Promise.all([visit(),visit()]);
+  assert.deepEqual(a,b);
+  assert.deepEqual(a.mails.map(m => m.id), ["saved"]);
+  assert.equal(helper.calls.length, 3);
+  assert.deepEqual(waits, [2000,6000]);
+
+  recover = false;
+  waits.length = 0;
+  helper.replies.set(route, busy);
+  const stale = await visit();
+  assert.deepEqual(waits, [2000,6000,15000]);
+  assert.equal(helper.calls.length, 7);
+  assert.equal(stale.warningCode, "BROWSER_BUSY");
+  assert.equal(stale.fetchedAt, fetchedAt);
+  assert.deepEqual(stale.mails, a.mails);
+  assert.deepEqual(await provider.refresh("outlook"), stale);
+  assert.equal(helper.calls.length, 7);
+
+  waits.length = 0;
+  helper.replies.set(route, [409,{code:"OUTLOOK_LOGIN_REQUIRED"}]);
+  assert.equal((await visit()).warningCode, "OUTLOOK_LOGIN_REQUIRED");
+  assert.equal(helper.calls.length, 8);
+  assert.deepEqual(waits, []);
+});
+
+test("verified partial zero establishes the shared session, remains partial and retains older priority mail", async t => {
+  const helper = await browserFixture(t);
+  const w = await workspace(t, false, {browserSocket:helper.socket});
+  const visit = () => w.call("/api/outlook/sync?refresh=1");
+  const directory = join(w.dataRoot, "private");
+  const fetchedAt = new Date().toISOString();
+  const partial = {fetchedAt, priorityComplete:false, mails:[]};
+  const reply = data => helper.replies.set("/outlook/scan", [200,data]);
+
+  reply({...partial, scanned:0});
+  assert.equal((await visit()).body.code, "OUTLOOK_PRIORITY_LIST");
+  reply({...partial, scanned:14});
+  const first = await visit();
+  assert.equal(first.status, 200);
+  assert.equal(first.body.scanned, 14);
+  assert.equal(first.body.priorityComplete, false);
+  assert.equal(first.body.counts.mails, 0);
+  assert.match(first.body.warnings[0], /已检查的范围内未发现重点邮件/);
+  assert.equal((await w.call(settings)).body.outlook.cached, true);
+
+  const file = join(directory, "browser-outlook.json");
+  const saved = JSON.parse(await readFile(file));
+  await writeFile(file, JSON.stringify({...saved, checkedAt:"2000-01-01T00:00:00Z"}));
+  reply({...partial, priorityComplete:true, mails:[{id:"saved",subject:"Notice",flagged:true}]});
+  const provider = createPrivateSources({directory, origin, canvasBaseUrl:campus, browserSocket:helper.socket});
+  assert.deepEqual((await provider.refresh("outlook",false,true)).mails.map(m => m.id), ["saved"]);
+  reply({...partial, scanned:0, verifiedEmptyView:true});
+  const retained = (await visit()).body;
+  assert.equal(retained.priorityComplete, false);
+  assert.equal(retained.verifiedEmptyView, true);
+  assert.equal(retained.counts.mails, 1);
+  assert.deepEqual(retained.mails.map(m => m.id), ["saved"]);
+  assert.match(retained.warnings[0], /保留上次同步的邮件/);
+  reply({...partial, priorityComplete:true});
+  assert.deepEqual((await visit()).body.mails, []);
+});
+
+test("pausing during the priority busy backoff stops further browser reads", async t => {
+  const helper = await browserFixture(t);
+  const w = await workspace(t);
+  let enteredBackoff;
+  const waiting = new Promise(resolve => { enteredBackoff = resolve; });
+  const provider = createPrivateSources({ directory:join(w.dataRoot,"private"), origin, canvasBaseUrl:campus, browserSocket:helper.socket,
+    waitForBrowser: (_delay, _value, { signal }) => new Promise(resolve => {
+      signal.addEventListener("abort", resolve, {once:true});
+      enteredBackoff();
+    }) });
+  helper.replies.set("/outlook/scan", [409, {code:"BROWSER_BUSY"}]);
+  const first = provider.refresh("outlook", true);
+  await waiting;
+  const pause = provider.disconnectBrowserMail();
+  await assert.rejects(first, {code:"BROWSER_BUSY"});
+  await pause;
+  assert.equal((await provider.status()).browserMailPaused, true);
+  assert.equal(await provider.refresh("outlook", true), null);
+  assert.equal(helper.calls.length, 1);
+});
+
 test("flagged browser mail survives a failed refresh; deleting the source stops reads and preserves device mail", async (t) => {
   const helper = await browserFixture(t);
   const w = await workspace(t, true, { browserSocket: helper.socket });
@@ -374,7 +571,9 @@ test("flagged browser mail survives a failed refresh; deleting the source stops 
   const messages = "/api/outlook/sync";
   assert.equal((await w.call(browserOutlook, "POST")).status, 409);
   assert.equal((await w.call(settings)).body.outlook.source, "device");
-  helper.replies.set("/outlook/flagged", [200, { fetchedAt, mails: [
+  assert.equal((await w.call(settings)).body.outlook.browserAutoAvailable, false);
+  assert.deepEqual((await w.call(messages + "?refresh=1")).body.mails.map(m => m.id), ["device-mail"]);
+  helper.replies.set("/outlook/scan", [200, { fetchedAt, mails: [
     { id: "read", subject: "Flagged from visible list", flagged: true },
     { id: "skip", subject: "No flag", flagged: false }
   ] }]);
@@ -384,7 +583,7 @@ test("flagged browser mail survives a failed refresh; deleting the source stops 
   assert.ok(connected.connectionId);
   const before = await w.call(messages);
   assert.deepEqual(before.body.mails.map((mail) => mail.id), ["read"]);
-  helper.replies.set("/outlook/flagged", [409, { message: "请保持已标记视图打开。" }]);
+  helper.replies.set("/outlook/scan", [409, { code: "OUTLOOK_PRIORITY_LIST" }]);
   w.restart();
   const stale = await w.call(messages + "?refresh=1");
   assert.equal(stale.status, 200);
@@ -402,7 +601,8 @@ test("flagged browser mail survives a failed refresh; deleting the source stops 
   assert.deepEqual((await w.call(messages + "?refresh=1")).body.mails.map((mail) => mail.id), ["device-mail"]);
   assert.equal((await w.call(browserOutlook, "DELETE")).status, 200);
   assert.equal(helper.calls.length, readCount);
-  assert.ok(!(await readdir(join(w.dataRoot, "private"))).includes("browser-outlook.json"));
+  const paused = JSON.parse(await readFile(join(w.dataRoot, "private", "browser-outlook.json")));
+  assert.deepEqual(paused, { paused: true });
 });
 
 test("the desktop ticket authorizes only same-origin socket checks for a limited time", async (t) => {

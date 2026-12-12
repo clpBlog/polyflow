@@ -24,9 +24,16 @@ export async function startFixture({ env, includeWeb = false, args = [] }) {
   try {
     const entry = join(directory, "server.mjs");
     await copyFile(new URL("../server.mjs", import.meta.url), entry);
+    await copyFile(new URL("../package.json", import.meta.url), join(directory, "package.json"));
     await cp(new URL("../server/", import.meta.url), join(directory, "server"), { recursive: true });
+    if (env?.POLYFLOW_BROWSER_SOCKET) {
+      await cp(new URL("../bridge/server_outlook_reader.py", import.meta.url), join(directory, "bridge/server_outlook_reader.py"));
+    }
     if (includeWeb) {
       await cp(new URL("../web/", import.meta.url), join(directory, "web"), { recursive: true });
+    } else {
+      await cp(new URL("../web/src/mailReader.js", import.meta.url), join(directory, "web/src/mailReader.js"));
+      await cp(new URL("../web/src/studyLinks.js", import.meta.url), join(directory, "web/src/studyLinks.js"));
     }
     child = spawn(process.execPath, [...args, entry], {
       cwd: directory,

@@ -1,6 +1,6 @@
 import { computed, nextTick, ref, watch } from "vue";
 import Icon from "./Icon.js";
-import { state } from "../store.js";
+import { state, desktop } from "../store.js";
 import { changeTaskCheck } from "../schedule.js";
 import { dayKey, fmt, fromDayKey } from "../utils.js";
 import { addPersonalTask, personalTasks, refreshPersonalTasks, removePersonalTask, taskBusy, taskSync, updatePersonalTask } from "../personalTasks.js";
@@ -65,7 +65,7 @@ export default {
       el?.focus({ preventScroll: true });
     }, { immediate: true });
     return {
-      state, title, date, priority, course, note, editing, titleInput, showDone, doneCount, visible, personalTasks, courseOptions,
+      state, desktop, title, date, priority, course, note, editing, titleInput, showDone, doneCount, visible, personalTasks, courseOptions,
       priorities, clear, edit, add, changeTaskCheck, removePersonalTask, refreshPersonalTasks, taskBusy, taskSync,
       priorityLabel: value => priorities.find(p => p.value === value)?.label || "重要",
       dueText: key => key === dayKey(new Date()) ? "今天到期" : fmt.short.format(fromDayKey(key)),
@@ -76,7 +76,7 @@ export default {
     <section id="work-tasks" class="dash-panel work-tasks" aria-labelledby="personal-tasks-title">
       <header class="dash-panel-head">
         <h2 id="personal-tasks-title"><Icon name="task"/>{{ $t('我的待办') }}</h2>
-        <button v-if="taskSync.server" class="dash-text-link" type="button" @click="refreshPersonalTasks()" :disabled="taskSync.reading"><Icon name="cloud" :size="15"/>{{ $t(taskSync.reading ? '刷新中…' : '服务器同步') }}</button>
+        <button v-if="taskSync.server && !desktop" class="dash-text-link" type="button" @click="refreshPersonalTasks()" :disabled="taskSync.reading"><Icon name="cloud" :size="15"/>{{ $t(taskSync.reading ? '刷新中…' : '服务器同步') }}</button>
         <span v-else class="dash-subtle">{{ $t('本机保存') }}</span>
       </header>
       <p v-if="taskSync.server && taskSync.error" class="work-error" role="status">{{ $t(taskSync.error) }}</p>

@@ -14,3 +14,9 @@ coverage/
 .claude/
 /docs/polyflow-intro.mp4
 /docs/polyflow-intro.html
+/docs/video-backup/
+/promo/
+/dist/
+/素材/
+/assets/models/*.blend*
+/deploy/campus-game/hongkong-path.nginx

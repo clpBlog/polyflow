@@ -24,3 +24,10 @@ Third-party material
 --------------------
 * web/vendor/vue.esm-browser.prod.js is Vue.js 3.5.40, (c) Yuxi (Evan) You and
   Vue contributors, MIT License (see web/vendor/VUE-LICENSE).
+* Three.js and GLTFLoader are (c) three.js authors, MIT License
+  (see web/vendor/THREE-LICENSE).
+* The web font subset in campus-game/assets/wenkai-ui.woff2 is based on
+  LXGW WenKai, SIL Open Font License 1.1 (see campus-game/assets/wenkai-OFL.txt).
+* Campus map data in web/assets/polyu-campus.json and embedded copies
+  are derived from (c) OpenStreetMap contributors, ODbL 1.0.
+  https://www.openstreetmap.org/copyright

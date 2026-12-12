@@ -3,9 +3,10 @@ import Icon from "./Icon.js";
 import MaterialReaderModal from "./MaterialReaderModal.js";
 import { CourseTag } from "./ui.js";
 import { makeTranslator } from "../i18n.js";
+import { linkStudyMaterials } from "../studyLinks.js";
 import { personalTasks, setTaskDone, taskBusy } from "../personalTasks.js";
 import {
-  state, privateServer, agendaEvents, calendarOnly, close, open, openMail, go, toggleComplete, search, statusOf, isSubmitted, isComplete, isAttendance, browserSubmissionUnknown,
+  state, privateServer, desktop, agendaEvents, calendarOnly, close, open, openMail, go, toggleComplete, search, statusOf, isSubmitted, isComplete, isAttendance, browserSubmissionUnknown,
   loginCanvasBridge, connectCanvasToken, disconnectCanvas, testDeepSeek, toast,
   loginOutlookBridge, connectOutlookLocal, disconnectOutlook, refreshWorkspace
 } from "../store.js";
@@ -49,8 +50,9 @@ const AssignmentDrawer = {
   props: { id: String },
   setup(props) {
     const a = computed(() => state.assignments.find((x) => x.id === props.id));
+    const reading = computed(() => a.value ? linkStudyMaterials(a.value, state.materials, state.courses).slice(0, 3) : []);
     return {
-      a, state, calendarOnly, browserSubmissionUnknown,
+      a, state, calendarOnly, browserSubmissionUnknown, reading, open,
       status: () => statusOf(a.value),
       submitted: () => isSubmitted(a.value),
       complete: () => isComplete(a.value),
@@ -92,6 +94,14 @@ const AssignmentDrawer = {
           <h3>{{ $t('关键要求') }}</h3>
           <ul class="reqs"><li v-for="r in a.requirements" :key="r">{{ $t(r) }}</li></ul>
         </section>
+        <section v-if="reading.length" class="assignment-reading">
+          <h3>{{ $t('关联课件') }}</h3>
+          <button v-for="link in reading" type="button" :key="link.material.id" @click="open('material',link.material.id)">
+            <Icon name="book" :size="16"/>
+            <span>{{ $t(link.material.title) }}<small>{{ link.reason==='reference' ? $t('作业原文引用') : $t('共同关键词「{0}」· 建议阅读',link.topic) }}</small></span>
+            <Icon name="chevron" :size="14"/>
+          </button>
+        </section>
       </div>
       <footer class="sheet-foot">
         <a v-if="a.source" class="btn ghost" :href="a.source" target="_blank" rel="noreferrer"><Icon name="external" :size="16" />{{ $t('在 Canvas 打开') }}</a>
@@ -113,9 +123,9 @@ const SearchPalette = {
         id: "act-sync",
         actionIcon: "refresh",
         title: "立即全量同步课程、作业与最新出分",
-        meta: "通过服务端 Python 直连刷新工作台与成绩单",
+        meta: desktop ? "从理大 Canvas 更新课程与成绩" : "通过服务端 Python 直连刷新工作台与成绩单",
         keywords: "sync refresh python 同步 刷新 成绩 出分",
-        run: async () => { close(); await Promise.allSettled([refreshWorkspace(), syncGradesFromCanvas({ silent: false })]); }
+        run: async () => { close(); await Promise.allSettled([refreshWorkspace(), (!desktop || state.integration.canvas.source === "browser") && syncGradesFromCanvas({ silent: false })]); }
       },
       {
         type: "action",

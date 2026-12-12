@@ -5,6 +5,7 @@ import MaterialCard from "../components/MaterialCard.js";
 import PersonalTasks from "../components/PersonalTasks.js";
 import TossedMetricCard from "../components/TossedMetricCard.js";
 import MilestoneBoard from "../components/MilestoneBoard.js";
+import StudyReminders from "../components/StudyReminders.js";
 import { LiveClock } from "../components/LiveWidgets.js";
 import CampusHero from "../components/CampusHero.js";
 import { campusSeason, campusTimeMode, campusWeatherNow } from "../campus/campusState.js";
@@ -12,8 +13,8 @@ import { startFocusForEntry } from "../focusTimer.js";
 import { personalTasks } from "../personalTasks.js";
 import { scheduleByDay } from "../schedule.js";
 import { courseOptions, courseModulesLink, matchesCourse, shortCourseCode } from "../courseFilters.js";
-import { state, privateServer, pending, upcoming, undated, priorityMails, isAttendance, isResolved,
-  open, openMail, go, toggleComplete, refreshWorkspace } from "../store.js";
+import { state, privateServer, pending, upcoming, undated, workspacePriorityMails as priorityMails, browserPriority, priorityMailState, isAttendance, isResolved,
+  open, openMail, showPriorityMail, priorityUnreadCount, go, toggleComplete, refreshWorkspace } from "../store.js";
 import { greeting, fmt, countdown, dateTime, daysUntil, dayKey, courseColor, addDays, hkParts } from "../utils.js";
 
 function assignmentKind(a) {
@@ -25,7 +26,7 @@ function assignmentKind(a) {
 const ratio = (part, whole) => whole ? Math.min(1, Math.max(0, part / whole)) : 0;
 
 export default {
-  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard, MilestoneBoard, LiveClock, CampusHero },
+  components: { Icon, DeadlineRail, MaterialCard, PersonalTasks, TossedMetricCard, MilestoneBoard, StudyReminders, LiveClock, CampusHero },
   setup() {
     const focus = computed(() => upcoming.value[0] || pending.value.at(-1));
     const next = computed(() => upcoming.value.filter(a => a.id !== focus.value?.id).slice(0, 4));
@@ -34,17 +35,26 @@ export default {
     const tasks = computed(() => personalTasks.value.filter(t => !t.done));
     const today = computed(() => scheduleByDay.value.get(dayKey(new Date())) || []);
     const tasksToday = computed(() => today.value.filter(e => e.kind === "task" && !e.done).length);
-    const unread = computed(() => priorityMails.value.filter(m => m.unread).length);
+    const unread = priorityUnreadCount;
+    const priorityNotice = computed(() => {
+      if (!privateServer) return "";
+      if (state.integration.loading) return "正在读取连接设置…";
+      if (!state.integration.reachable) return "暂时无法读取服务器设置。";
+      if (!browserPriority.value) return "";
+      const notices = { ready: "打开重点邮件后自动同步", paused: "重点邮件读取已停止。",
+        login: "Outlook 需要登录验证", error: "暂时无法读取 Outlook 重点邮件，请重试。",
+        partial: "本次只读取了部分收件箱，可能还有其他重点邮件。", working: "正在处理…", loading: "同步中…" };
+      return notices[priorityMailState.value] || "";
+    });
+    const pendingMailCount = computed(() => !!priorityNotice.value && !state.mailSync.lastSync && !priorityMails.value.length);
     const recentMail = computed(() => [...priorityMails.value].sort((a, b) => (Date.parse(b.receivedAt) || 0) - (Date.parse(a.receivedAt) || 0)).slice(0, 3));
+    function openPriorityItem(mail) {
+      if (mail.readerId) go("mail-reader", { mail: mail.readerId, tab: "priority" });
+      else openMail(mail.id);
+    }
     const materials = computed(() => [...state.materials].sort((a, b) =>
       Number(state.saved.has(b.id)) - Number(state.saved.has(a.id)) ||
       (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0)).slice(0, 4));
-    function seeMail() {
-      state.inbox.filter = "priority";
-      state.inbox.selected = null;
-      state.inbox.readerOpen = false;
-      go("inbox");
-    }
     function visitAgenda(entry) {
       if (entry.kind === "due" || entry.assignment) open("assignment", entry.kind === "due" ? entry.id : entry.assignment);
       else if (entry.kind === "schedule" || entry.kind === "task") go("calendar", { date: dayKey(new Date()), edit: entry.key });
@@ -107,7 +117,7 @@ export default {
     );
     return {
       state, privateServer, pending, focus, next, weekCount, actionable, undated, tasks, tasksToday, today, unread, recentMail, shortCourseCode,
-      priorityMails, materials, courses, go, open, openMail, seeMail, visitAgenda, toggleComplete, refreshWorkspace, startFocusForEntry,
+      priorityMails, priorityNotice, pendingMailCount, materials, courses, go, open, openMail, openPriorityItem, seeMail: showPriorityMail, visitAgenda, toggleComplete, refreshWorkspace, startFocusForEntry,
       todayKey: () => dayKey(new Date()), dateText: () => fmt.full.format(new Date()), greeting, dateTime, courseColor, assignmentKind,
       savedCount, progress, week, nowTime, nowIndex, night, campusSeason, campusWeatherNow,
       dayIcon: computed(() => night.value ? "moon" : "sun"),
@@ -126,7 +136,7 @@ export default {
         <div class="dash-hero-content">
           <span class="dash-date"><Icon :name="dayIcon" :size="14"/>{{ $t(dateText()) }}<LiveClock/></span>
           <h1>{{ $t('{0}，{1}', greeting(), state.profile.displayName || '同学') }}</h1>
-          <p>{{ $t('未来 7 天有 {0} 项作业截止', weekCount) }}<span v-if="undated.length">{{ $t('，{0} 项待确认日期', undated.length) }}</span>{{ $t('。') }}<br>{{ $t('今天有 {0} 项个人待办，{1} 封重点邮件待查看。', tasksToday, priorityMails.length) }}</p>
+          <p>{{ $t('未来 7 天有 {0} 项作业截止', weekCount) }}<span v-if="undated.length">{{ $t('，{0} 项待确认日期', undated.length) }}</span>{{ $t('。') }}<br>{{ $t('今天有 {0} 项个人待办，{1} 封重点邮件待查看。', tasksToday, unread) }}</p>
           <div class="dash-hero-actions">
             <button type="button" class="hero-action-main" @click="go('assignments',{filter:'all'})">{{ $t('查看全部作业') }}<Icon name="arrow" :size="15"/></button>
             <button type="button" class="hero-action-sub" :disabled="state.canvasSync.busy || state.mailSync.busy || !!state.canvasSync.connecting" @click="refreshWorkspace()"><Icon name="refresh" :size="14" :class="{ spin: state.canvasSync.busy || state.mailSync.busy || state.canvasSync.connecting }"/>{{ $t(state.canvasSync.busy || state.mailSync.busy || state.canvasSync.connecting ? '同步中…' : '同步更新') }}</button>
@@ -137,10 +147,11 @@ export default {
         <TossedMetricCard v-reveal="0" variant="work" icon="task" :heading="$t('待办作业')" :value="$t(actionable.length)" :unit="$t('项', actionable.length)" :foot="$t('7 天内 {0} 项截止 · 共 {1} 项', weekCount, state.assignments.length)" :progress="progress.work" :progress-label="$t('完成率 {0}%', Math.round(progress.work * 100))" @select="go('assignments')" />
         <TossedMetricCard v-reveal="1" variant="material" icon="layers" :heading="$t('课程与课件')" :value="$t(state.materials.length)" :unit="$t('份', state.materials.length)" :foot="$t('{0} 门课程 · 收藏 {1} 份', state.courses.length, savedCount)" :progress="progress.material" :progress-label="$t('收藏占比 {0}%', Math.round(progress.material * 100))" @select="go('materials')" />
         <TossedMetricCard v-reveal="2" variant="tasks" icon="check" :heading="$t('我的待办')" :value="$t(tasks.length)" :unit="$t('项', tasks.length)" :foot="$t('今日到期 {0} 项', tasksToday)" :progress="progress.tasks" :progress-label="$t('完成率 {0}%', Math.round(progress.tasks * 100))" @select="jumpTasks" />
-        <TossedMetricCard v-reveal="3" variant="mail" icon="mail" :heading="$t('重点邮件')" :value="$t(priorityMails.length)" :unit="$t('封', priorityMails.length)" :foot="$t(privateServer && !state.integration.outlook.configured ? '连接学校 Outlook' : unread + ' 封重点邮件未读')" :progress="progress.mail" :progress-label="$t('已读 {0}%', Math.round(progress.mail * 100))" @select="seeMail" />
+        <TossedMetricCard v-reveal="3" variant="mail" icon="mail" :heading="$t('重点邮件')" :value="pendingMailCount ? '—' : $t(priorityMails.length)" :unit="pendingMailCount ? '' : $t('封', priorityMails.length)" :foot="$t(priorityMails.length ? unread + ' 封重点邮件未读' : priorityNotice || (privateServer && !state.integration.outlook.configured ? '连接学校 Outlook' : unread + ' 封重点邮件未读'))" :progress="pendingMailCount ? null : progress.mail" :progress-label="$t('已读 {0}%', Math.round(progress.mail * 100))" @select="seeMail" />
       </section>
       <div class="dash-columns">
         <div class="dash-stack" v-reveal="4">
+          <StudyReminders :assignments="actionable"/>
           <section class="dash-panel focus-panel">
             <header class="dash-panel-head"><h2><Icon name="flag"/>{{ $t('先做这一件') }}</h2><span v-if="focus" class="dash-countdown" :class="{ late: state.preferences.deadlineAlerts && countdown?.overdue, soon: state.preferences.deadlineAlerts && nearDeadline }"><Icon name="clock" :size="13"/>{{ $t(focus.dueAllDay ? '按日期截止' : countdown?.overdue ? '已过截止时间' : '截止倒计时 · ' + countdown?.text) }}</span></header>
             <template v-if="focus">
@@ -182,11 +193,11 @@ export default {
             <div v-else class="dash-small-empty"><Icon name="calendar"/>{{ $t('今日没有安排。') }}<button type="button" class="link" @click="go('calendar')">{{ $t('添加待办') }}</button></div>
           </section>
           <section class="dash-panel">
-            <header class="dash-panel-head"><h2><Icon name="mail"/>{{ $t('重点邮件') }}</h2><button type="button" class="dash-text-link" @click="go('mail-reader')">{{ $t('邮件轻读') }} <Icon name="arrow" :size="13"/></button></header>
+            <header class="dash-panel-head"><h2><Icon name="mail"/>{{ $t('重点邮件') }}</h2><button type="button" class="dash-text-link" @click="seeMail">{{ $t('邮件轻读') }} <Icon name="arrow" :size="13"/></button></header>
             <div v-if="recentMail.length" class="dash-mail-list">
-              <button type="button" v-for="m in recentMail" :key="m.id" @click="openMail(m.id)"><i :class="{unread:m.unread}"></i><span><small>{{ m.sender }}</small><strong>{{ m.subject }}</strong></span><time>{{ $t(m.time) }}</time></button>
+              <button type="button" v-for="m in recentMail" :key="m.readerId ? 'reader:'+m.readerId : 'outlook:'+m.id" @click="openPriorityItem(m)"><i :class="{unread:m.unread}"></i><span><small>{{ m.sender }}</small><strong>{{ m.subject }}</strong></span><time>{{ $t(m.time) }}</time></button>
             </div>
-            <div v-else class="dash-small-empty"><Icon name="mail"/>{{ $t(state.mailSync.error || (state.integration.outlook.configured ? '暂时没有重点邮件。' : '连接 Outlook，查看已标记的邮件。')) }}<button v-if="!state.integration.outlook.configured" type="button" class="link" @click="go('inbox')">{{ $t('连接邮箱') }}</button></div>
+            <div v-else class="dash-small-empty"><Icon name="mail"/>{{ $t(priorityNotice || state.mailSync.error || (state.integration.outlook.configured ? '暂时没有重点邮件。' : '连接 Outlook，查看已标记的邮件。')) }}<button v-if="!priorityNotice && !state.integration.outlook.configured" type="button" class="link" @click="seeMail">{{ $t('连接邮箱') }}</button></div>
           </section>
         </aside>
       </div>

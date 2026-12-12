@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f4ed">
+  <title>建筑与捐赠人卡片 · 理大校园手记</title>
+  <link rel="stylesheet" href="./cards.css">
+  <script type="module" src="./cards.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="./index.html" class="back"><span aria-hidden="true">←</span> <span data-en="Campus studio">校园内容站</span></a>
+    <button type="button" id="language" lang="en" aria-label="Switch to English">English</button>
+  </header>
+  <main class="layout">
+    <div class="workbench">
+      <nav class="browse" aria-label="建筑导航">
+        <span id="category-count"></span>
+        <div class="arrows">
+          <button id="previous" type="button" aria-label="上一栋" title="上一栋 (←)">←</button>
+          <button id="next" type="button" aria-label="下一栋" title="下一栋 (→)">→</button>
+        </div>
+      </nav>
+      <div class="frame" id="frame" data-ratio="poster" data-side="cover">
+        <article class="card" id="card" aria-labelledby="building-name">
+          <div class="card-heading"><span data-en="The Hong Kong Polytechnic University">香港理工大学</span><span id="number"></span></div>
+          <div class="picture">
+            <canvas id="map" width="1000" height="660" role="img"></canvas>
+            <img id="photo" alt="" hidden>
+            <span id="picture-type"></span>
+            <span id="block-code"></span>
+          </div>
+          <div class="caption">
+            <p id="category-name"></p>
+            <h2 id="building-name"></h2>
+            <p id="other-name"></p>
+            <p id="tagline"></p>
+            <div id="card-story"></div>
+          </div>
+          <footer class="card-foot"><span id="card-donor"></span><span id="cartography"></span></footer>
+        </article>
+      </div>
+      <button type="button" class="clean-exit" hidden id="exit-clean" aria-label="退出纯净模式"></button>
+    </div>
+    <section class="editor" aria-labelledby="title">
+      <div class="heading">
+        <p class="eyebrow" data-en="Hung Hom · Building stories">红磡 · 建筑手记</p>
+        <h1 id="title" data-en="Buildings &amp; benefactors">建筑与捐赠人</h1>
+      </div>
+      <div class="controls">
+        <div class="selects">
+          <label><span data-en="Collection">分类</span><select id="category"></select></label>
+          <label><span data-en="Building">建筑</span><select id="buildings"></select></label>
+        </div>
+        <div class="options">
+          <fieldset><legend data-en="Card face">卡面</legend><div class="segmented">
+            <button type="button" data-side="cover" aria-pressed="true" data-en="Cover">封面</button>
+            <button type="button" data-side="story" aria-pressed="false" data-en="Story">故事</button>
+          </div></fieldset>
+          <fieldset><legend data-en="Frame">画幅</legend><div class="segmented">
+            <button type="button" data-ratio="poster" aria-pressed="true">3:4</button>
+            <button type="button" data-ratio="video" aria-pressed="false">9:16</button>
+          </div></fieldset>
+        </div>
+        <button type="button" class="clean" id="clean"><span data-en="Clean view">纯净取景</span><kbd>F</kbd></button>
+        <p class="help" data-en="Use ← → to browse. Tap the image or press Esc to exit clean view.">← → 切换建筑，纯净取景时点画面或按 Esc 返回。</p>
+      </div>
+      <div class="notes">
+        <p class="eyebrow" data-en="Behind the name">名字背后</p>
+        <h3 id="patron"></h3>
+        <p id="role"></p>
+        <div id="story"></div>
+        <div id="highlights"></div>
+        <details id="references"><summary data-en="Sources">资料来源</summary><ul id="sources"></ul></details>
+      </div>
+    </section>
+  </main>
+  <p id="announcement" class="sr-only" role="status"></p>
+  <noscript>打开 JavaScript 以浏览建筑故事卡。 Enable JavaScript to browse the collection.</noscript>
+</body>
+</html>

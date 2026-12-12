@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180" height="792" viewBox="0 0 180 792" preserveAspectRatio="none">
+  <title>红磡校园 · 建筑小景</title>
+  <defs>
+    <linearGradient id="air" x2="0" y2="1">
+      <stop stop-color="#8ac5da"/><stop offset=".76" stop-color="#ffefd4"/>
+    </linearGradient>
+    <linearGradient id="dawn" x2=".2" y2="1">
+      <stop stop-color="#f4b69a"/><stop offset=".75" stop-color="#fff2c8"/>
+    </linearGradient>
+    <linearGradient id="mint" x2="0" y2="1">
+      <stop stop-color="#9ccfc7"/><stop offset=".78" stop-color="#fff0cb"/>
+    </linearGradient>
+    <linearGradient id="terra">
+      <stop stop-color="#783830"/><stop offset=".38" stop-color="#af4932"/><stop offset=".83" stop-color="#e07e4f"/><stop offset="1" stop-color="#ed9b6e"/>
+    </linearGradient>
+    <linearGradient id="steel">
+      <stop stop-color="#e8eef0"/><stop offset=".32" stop-color="#fffdf0"/><stop offset=".7" stop-color="#fffdf0"/><stop offset="1" stop-color="#c9dce0"/>
+    </linearGradient>
+    <pattern id="glass" width="5" height="6" patternUnits="userSpaceOnUse">
+      <rect width="5" height="6" fill="#477080"/>
+      <path fill="#79a4ac" d="M0 0h5v1H0zM0 1h1v5H0z"/>
+    </pattern>
+    <pattern id="bands" width="6" height="7" patternUnits="userSpaceOnUse">
+      <rect width="6" height="7" fill="#cd6340"/>
+      <path fill="#543d3a" d="M0 3h6v2.7H0z"/><path stroke="#f8af7f" stroke-width=".7" d="M0 2h6"/>
+      <path stroke="#a4816a" stroke-width=".6" d="M1 3v2.7"/>
+    </pattern>
+    <pattern id="bars" width="7" height="4" patternUnits="userSpaceOnUse">
+      <rect width="7" height="4" fill="#c86040"/><path fill="#613d38" d="M1 0h1.8v4H1z"/><path fill="#f8b381" d="M3 0h1v4H3z"/>
+    </pattern>
+    <g id="cloud" fill="#fff9e7" opacity=".86">
+      <path d="M0 9q2-4 10-3 6-12 15-2 8-1 10 3l9 2zM39 12h14l-6-2z"/>
+    </g>
+    <g id="hills">
+      <path fill="#91acaa" d="m0 36 14-7 7 2 12-6 26 14 58-5 10-7 9 2 15-8 17 11 12-4v44H0z"/>
+      <path fill="#b6c3b4" d="m0 44 26-9 18 4 25-2 36-11 45 14 30-5v37H0z"/>
+      <path fill="#e7d8ba" d="M0 58V39h7v7h3V34h4v-3h4v3h1v15h5V37h7v21h101V40h11v5h7v-9h6v-2h3v17h4V28h7v17h4v-6h6v33H0z"/>
+      <path fill="#688873" d="M0 49q16-5 34 4l99 4q32-13 47-6v21H0z"/>
+    </g>
+    <g id="birds" fill="none" stroke="#455c61" stroke-width=".95" stroke-linecap="round">
+      <path d="M0 4q3-1 5 2 1-4 5-5M11 8q2-1 4 1 0-2 3-3"/>
+    </g>
+    <g id="tree">
+      <path fill="#315a50" d="M-2 0v-15h3V0z"/>
+      <path fill="#345d4e" d="M-3-6q-11 1-10-6-8-4 2-9 2-8 10-6 6-5 12 5 10 2 4 8 3 7-7 5z"/>
+      <path fill="currentColor" d="M-16-16q-1-7 6-7 1-7 9-5 8-6 11 3 8 0 6 7l-7-1q0 5-6 5l-7 3-1-6-7 4z"/>
+      <path fill="#ffe29d" opacity=".6" d="m-10-23 7-5 5 2-7 1zM6-23l5-1 2 3z"/>
+      <path stroke="#4c4836" fill="none" d="m0-3-4-10m4 8 7-10"/>
+    </g>
+    <g id="garden">
+      <use xlink:href="#tree" transform="translate(166 76) scale(.85)" color="#6d994c"/>
+      <use xlink:href="#tree" transform="translate(15 74) scale(1.16)" color="#83a759"/>
+      <use xlink:href="#tree" transform="translate(34 80) scale(.8)" color="#527d51"/>
+      <use xlink:href="#tree" transform="translate(143 80) scale(.66)" color="#90a753"/>
+      <path d="m0 67 28-1 19 5 105-2 28-7v10H0z" fill="#284f48"/>
+    </g>
+    <g id="core">
+      <path fill="url(#terra)" d="M-13 0q13-5 26 0v65h-26z"/>
+      <path fill="none" stroke="#713d32" stroke-width="1.3" stroke-dasharray="4 4" d="M-4 4v48"/>
+      <ellipse rx="14" ry="2.6" fill="#814130"/><path fill="#ffdbb0" d="M-14-2Q0-7 14-2v2Q0-5-14 0z"/>
+    </g>
+    <g id="tower">
+      <path fill="#844438" d="m-28 12 19-6v64h-19z"/>
+      <path fill="url(#bands)" d="M-25 13H1v53h-26z" transform="skewY(5)"/>
+      <g transform="skewY(-8)">
+        <path fill="url(#glass)" stroke="#a5553d" stroke-width="2" d="M-6 11h29v62H-6z"/>
+        <path stroke="#ef9c73" stroke-width="2.8" d="M-8 14h33M-8 21h33M-8 28h33M-8 35h33M-8 42h33M-8 49h33M-8 56h33M-8 63h33"/>
+        <path stroke="#fff0c5" d="M-8 13h33M-8 20h33M-8 27h33M-8 34h33M-8 41h33M-8 48h33M-8 55h33M-8 62h33"/>
+      </g>
+      <path fill="url(#terra)" d="M-16 1Q0-5 16 1v10q-16 6-32 0z"/>
+      <path fill="none" stroke="#473e45" stroke-width="2" d="M-16 3q16 6 32 0M-16 7q16 6 32 0"/>
+      <ellipse cy="1" rx="16" ry="2.4" fill="#ffe2be"/>
+    </g>
+    <g id="innovation">
+      <path fill="url(#steel)" d="M1 48 14 35 13 13Q13 7 23 6L89 1q17-1 12 11L91 59 25 66Q1 62 1 48"/>
+      <path fill="#476578" d="m16 16 83-9-3 6-80 7zm0 7 79-7-1 4-78 7zm0 7 78-7-1 4-77 7z"/>
+      <path fill="url(#steel)" d="M1 48Q8 36 68 24l28-5-4 40L36 70Q5 68 1 48"/>
+      <path stroke="#49697c" stroke-width="3" fill="none" d="M3 46q8 12 40-1l50-18M6 53q9 11 37-1l49-18M11 60q8 8 35-2l45-18M21 65q9 4 26-2l43-17M50 67l39-15"/>
+      <path fill="#c7dae0" opacity=".42" d="M63 3 31 36l19-7 24-27zm23 25-38 38 11-5 33-34z"/>
+    </g>
+    <g id="panorama">
+      <rect width="180" height="72" fill="url(#air)"/>
+      <circle cx="134" cy="24" r="16" fill="#ffe29a"/>
+      <use xlink:href="#cloud" x="29" y="8"/><use xlink:href="#hills"/>
+      <use xlink:href="#tower" transform="translate(84 9) scale(.86)"/>
+      <use xlink:href="#innovation" transform="translate(103 24) scale(.62)"/>
+      <path fill="url(#bands)" d="m0 38 79 9v25H0zM91 55l89-10v27H91z"/>
+      <use xlink:href="#core" transform="translate(52 33) scale(.8)"/>
+      <use xlink:href="#core" transform="translate(113 49) scale(.6)"/>
+      <use xlink:href="#garden"/><use xlink:href="#birds" x="106" y="7"/>
+    </g>
+  </defs>
+
+  <use xlink:href="#panorama"/>
+  <!-- Innovation Tower -->
+  <svg y="72" width="180" height="72">
+    <rect width="180" height="72" fill="url(#air)"/>
+    <use xlink:href="#cloud" x="14" y="13"/><use xlink:href="#cloud" x="137" y="4"/>
+    <use xlink:href="#hills"/><path fill="url(#bands)" d="M0 37h71v35H0zM133 45h47v27h-47z"/>
+    <use xlink:href="#innovation" x="42" y="5"/><use xlink:href="#birds" x="44" y="5"/>
+    <use xlink:href="#garden"/><use xlink:href="#tree" transform="translate(177 69) scale(1.2)" color="#df8555"/>
+  </svg>
+  <!-- Li Ka Shing Tower -->
+  <svg y="144" width="180" height="72">
+    <rect width="180" height="72" fill="url(#dawn)"/>
+    <circle cx="131" cy="24" r="14" fill="#fff3c5"/>
+    <use xlink:href="#cloud" x="23" y="7"/><use xlink:href="#hills"/>
+    <path fill="url(#bands)" d="M0 39l74 11v22H0zM100 50l80-12v34h-80z"/>
+    <use xlink:href="#core" transform="translate(137 41) scale(.72)"/>
+    <use xlink:href="#tower" transform="translate(89 7) scale(1.14 1)"/>
+    <use xlink:href="#garden"/><use xlink:href="#birds" x="146" y="10"/>
+    <use xlink:href="#tree" transform="translate(44 74) scale(.88)" color="#d9844c"/>
+  </svg>
+  <!-- Pao Yue-kong Library, vertical piers and the sloping glass reading room -->
+  <svg y="216" width="180" height="72">
+    <rect width="180" height="72" fill="url(#mint)"/>
+    <use xlink:href="#cloud" x="26" y="5"/><use xlink:href="#cloud" x="123" y="7"/>
+    <use xlink:href="#hills"/>
+    <path fill="url(#glass)" stroke="#f6e7c5" stroke-width="1.3" d="m25 28 9-11 96 1 13 12z"/>
+    <path fill="#924330" d="m127 26 32 13v28h-32z"/>
+    <path fill="url(#bars)" d="m24 27 109-2v39H24z"/>
+    <path fill="#fbcca3" d="M21 26h113v2H21z"/>
+    <path fill="#4c4540" d="M65 45h43v19H65z"/>
+    <path fill="url(#glass)" d="M72 53h28v12H72z"/>
+    <path fill="#fff0ce" d="M63 45h48v5H63zM57 64h60v2H57zM53 67h68v2H53z"/>
+    <path fill="#86452d" d="M71 47h31v1H71z"/>
+    <circle cx="87" cy="40" r="4" fill="#8a2921" stroke="#fdcca2"/>
+    <use xlink:href="#garden"/><use xlink:href="#tree" transform="translate(157 70) scale(1.4)" color="#7e9951"/>
+  </svg>
+  <!-- West and east teaching wings -->
+  <svg y="288" width="180" height="72">
+    <rect width="180" height="72" fill="url(#air)"/>
+    <use xlink:href="#cloud" x="23" y="8"/><use xlink:href="#hills"/>
+    <path fill="url(#bands)" d="M0 42 63 24l117 16v32H0z"/>
+    <path fill="#57232a" opacity=".34" d="M0 42 63 24v48H0z"/>
+    <path fill="#ffe2bb" d="m0 40 63-18 117 16v2L63 24 0 42z"/>
+    <use xlink:href="#core" transform="translate(140 29) scale(.92)"/>
+    <use xlink:href="#core" transform="translate(63 14) scale(1.36)"/>
+    <use xlink:href="#birds" x="103" y="10"/><use xlink:href="#garden"/>
+    <use xlink:href="#tree" transform="translate(124 80)" color="#e79b7a"/>
+  </svg>
+  <svg y="360" width="180" height="72">
+    <rect width="180" height="72" fill="url(#dawn)"/>
+    <circle cx="82" cy="31" r="17" fill="#fff7cf"/><use xlink:href="#hills"/>
+    <use xlink:href="#core" transform="translate(60 23) scale(.79)"/>
+    <path fill="url(#bands)" d="m0 26 60 8v38H0zM103 21l77 10v41h-77z"/>
+    <use xlink:href="#core" transform="translate(109 11) scale(1.05)"/>
+    <path fill="#854437" d="M38 44h95v11H38z"/><path fill="url(#glass)" d="M38 45h95v7H38z"/>
+    <path stroke="#ffe8ba" stroke-width="2" d="M38 44h95M38 54h95"/>
+    <use xlink:href="#garden"/><use xlink:href="#birds" x="67" y="7"/>
+    <use xlink:href="#tree" transform="translate(148 67)" color="#dc7c46"/>
+  </svg>
+  <!-- Lee Shau Kee Building and Industrial Centre -->
+  <svg y="432" width="180" height="72">
+    <rect width="180" height="72" fill="url(#mint)"/>
+    <use xlink:href="#cloud" x="20" y="15"/><use xlink:href="#hills"/>
+    <path fill="url(#bands)" d="M68 11h45v58H68z"/>
+    <path fill="#883d31" d="m113 11 17 7v46l-17 5z"/>
+    <path stroke="#ffe2ae" stroke-width="2" d="M68 10h46"/>
+    <path fill="url(#glass)" d="M24 38h135v32H24z"/>
+    <path fill="none" stroke="#b5593d" stroke-width="4" d="M23 38h137M23 51h137M23 63h137M51 38v31M84 38v31M117 38v31M150 38v31"/>
+    <path stroke="#ffe8cb" stroke-width="1.2" d="M21 35h141M21 48h141"/>
+    <use xlink:href="#garden"/><use xlink:href="#birds" x="135" y="7"/>
+  </svg>
+  <!-- Block Z -->
+  <svg y="504" width="180" height="72">
+    <rect width="180" height="72" fill="url(#air)"/>
+    <use xlink:href="#cloud" x="8" y="15"/><use xlink:href="#cloud" x="132" y="3"/><use xlink:href="#hills"/>
+    <path fill="url(#glass)" d="m33 26 39-12 34 9 29-4 15 6v47H33z"/>
+    <path stroke="#ba664a" stroke-width="3.5" d="M33 26v42M43 23v42M53 20v45M63 17v52M72 14v55M83 17v49M94 20v45M106 23v43M116 22v43M126 21v48M135 20v49M144 23v44"/>
+    <g stroke="#e3bd98" stroke-width="2.2" fill="none">
+      <path id="deck" d="m32 25 40-12 34 9 29-4 16 6"/>
+      <use xlink:href="#deck" y="9"/><use xlink:href="#deck" y="18"/><use xlink:href="#deck" y="27"/><use xlink:href="#deck" y="36"/>
+    </g>
+    <path fill="#502e24" opacity=".37" d="m72 13 34 9v49H72zm63 5 16 6v46h-16z"/>
+    <path fill="#eae0cd" d="m0 47 72 10v5L0 52z"/>
+    <use xlink:href="#garden"/><use xlink:href="#tree" transform="translate(170 75) scale(1.35)" color="#dd8f53"/>
+  </svg>
+  <!-- Shaw Amenities -->
+  <svg y="576" width="180" height="72">
+    <rect width="180" height="72" fill="url(#dawn)"/>
+    <use xlink:href="#cloud" x="68" y="4"/><use xlink:href="#hills"/>
+    <path fill="#8d4539" d="M25 27h42v32H25zM114 21h36v41h-36z"/>
+    <path fill="#c56043" d="M37 19h80v39H37z"/>
+    <path fill="url(#glass)" d="M31 40h131v21H31zM54 25h44v8H54z"/>
+    <path fill="#ebbc92" d="M30 36h133v5H30zM34 17h85v3H34z"/>
+    <path stroke="#ffebc3" d="M30 35h133M28 59h130M44 62h85M39 65h96M36 68h106"/>
+    <path stroke="#915043" stroke-width="5" d="M55 41v18M84 41v18M113 41v18M142 41v18"/>
+    <use xlink:href="#garden"/><use xlink:href="#tree" transform="translate(17 69) scale(1.37)" color="#b69243"/>
+    <use xlink:href="#birds" x="126" y="6"/>
+  </svg>
+  <!-- Jockey Club Auditorium -->
+  <svg y="648" width="180" height="72">
+    <rect width="180" height="72" fill="url(#mint)"/>
+    <use xlink:href="#cloud" x="25" y="7"/><use xlink:href="#hills"/>
+    <path fill="url(#bands)" d="M119 20h61v52h-61z"/>
+    <path fill="#a34d3d" d="M31 32 69 15l50 8v41H31z"/>
+    <path fill="#c86a45" d="M65 16h45v45H65z"/>
+    <path fill="url(#bars)" d="M32 34h52v31H32z"/>
+    <path fill="url(#glass)" d="M69 39h76v26H69z"/>
+    <path fill="#fcd49d" d="M58 36h95v6H58zM50 63h97v2H50zM47 67h102v2H47z"/>
+    <path fill="#713729" d="M68 42h79v3H68zM86 45h4v18h-4zM117 45h4v18h-4z"/>
+    <path stroke="#fff4d9" stroke-width="2" d="M56 36h99M65 15h45"/>
+    <use xlink:href="#garden"/><use xlink:href="#tree" transform="translate(41 77) scale(.93)" color="#dc7441"/>
+  </svg>
+  <!-- Hotel ICON -->
+  <svg y="720" width="180" height="72">
+    <rect width="180" height="72" fill="url(#air)"/>
+    <circle cx="53" cy="26" r="14" fill="#ffe9ab"/>
+    <use xlink:href="#cloud" x="15" y="21"/><use xlink:href="#hills"/>
+    <path fill="url(#glass)" d="M60 13 114 5v55H60z"/>
+    <path fill="#395360" d="m114 5 20 9v48h-20z"/>
+    <path stroke="#e5e4d5" stroke-width="2" d="M60 13v44M66 12v42M72 11v44M78 10v45M84 9v45M90 9v45M96 8v45M102 7v47M108 6v49M114 5v50"/>
+    <path fill="none" stroke="#fff0d9" stroke-width="2" d="m58 13 56-8 21 9"/>
+    <path fill="#996044" d="M39 50h113v18H39z"/>
+    <path fill="url(#glass)" d="M49 53h92v13H49z"/>
+    <path stroke="#f7ddb6" stroke-width="2.7" d="M37 51h114M56 54v12M126 54v12"/>
+    <use xlink:href="#garden"/><use xlink:href="#birds" x="144" y="9"/>
+  </svg>
+</svg>

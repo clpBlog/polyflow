@@ -614,3 +614,28 @@
   .top .brand.only-mobile strong { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .copilot-fab { transition: none; } }
+
+.study-reminders { container-type: inline-size; padding-block: 15px; }
+.study-reminders .dash-panel-head { margin-bottom: 9px; }
+.study-reminders article + article { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.study-reminders button { display: grid; align-items: center; gap: 6px; min-height: 36px; width: 100%; text-align: start; }
+.study-reminders strong { font-size: 13px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.study-reminders .study-due { grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; color: var(--ink); }
+.study-reminders .study-due-time { grid-column: 1 / -1; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.study-reminders .study-return {
+  grid-template-columns: auto auto minmax(0,1fr) auto; border-radius: 9px; padding: 7px 10px;
+  color: var(--red); background: var(--red-soft); font-size: 12px;
+}
+.study-reminders .study-due + .study-return { margin-top: 6px; }
+.study-reminders .study-return strong { color: var(--ink-2); }
+.study-reminders .study-change .study-due-time { color: var(--red); font-weight: 600; }
+.study-reminders button:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+@container (min-width: 360px) {
+  .study-reminders .study-due:not(.study-change) { grid-template-columns: minmax(0,1fr) auto auto; }
+  .study-reminders .study-due:not(.study-change) .study-due-time { grid-column: 2; grid-row: 1; }
+}
+@container (max-width: 310px) {
+  .study-reminders .study-return { grid-template-columns: auto minmax(0,1fr) auto; }
+  .study-reminders .study-return strong { grid-column: 2; grid-row: 2; }
+}
+@media (pointer: coarse) { .study-reminders button { min-height: 44px; } }

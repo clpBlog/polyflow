@@ -23,7 +23,10 @@ if (process.argv[2] === "--fixture") {
     }
     if (path === "/api/v1/courses/1/assignments") {
       if (round > 1) return Response.json([]);
-      if (laterPage) return Response.json([assignment(161)]);
+      if (laterPage) return Response.json([{...assignment(161),description:
+        '<a href="/courses/1/files/99/download?verifier=private">Slides</a>' +
+        '<a href="https://other.example.edu/courses/1/modules/items/12">External</a>' +
+        '<a href="/courses/2/modules/items/12">Another course</a>'}]);
       return next(Array.from({ length: 160 }, (_, i) => assignment(i + 1)));
     }
     if (path === "/api/v1/courses/2/assignments") {
@@ -37,7 +40,7 @@ if (process.argv[2] === "--fixture") {
     }
     if (path === "/api/v1/courses/1/modules/9/items") {
       if (round === 2) return new Response("", { status: 503 });
-      return Response.json(round === 1 ? [{ id: 8, type: "File", title: "Slides" }] : []);
+      return Response.json(round === 1 ? [{ id: 8, type: "File", content_id: 99, title: "Slides" }] : []);
     }
     if (path === "/api/v1/courses/2/modules") return Response.json([]);
     throw new Error(`Unexpected fixture request ${path}`);
@@ -61,6 +64,8 @@ if (process.argv[2] === "--fixture") {
     assert.equal(first.assignments.find((a) => a.assignmentId === "161").source, `${campus}/courses/1/assignments/161`);
     assert.equal(first.assignments[0].priority, "已提交");
     assert.equal(first.materials[0].source, `${campus}/courses/1/modules/items/8`);
+    assert.deepEqual(first.assignments.find(a => a.assignmentId === "161").materialIds, ["canvas-material-1-8"]);
+    assert.ok(!JSON.stringify(first.assignments).includes("verifier"));
     const partial = await refresh();
     assert.deepEqual(partial.assignments.map((a) => a.assignmentId), ["200"]);
     assert.deepEqual(partial.materials.map((m) => m.title).sort(), ["Notes 2", "Slides"]);

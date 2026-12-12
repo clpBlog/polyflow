@@ -12,12 +12,19 @@ export const scopeOptions = [
 
 export const sourceKinds = {
   course: ["课程", "graduation"], assignment: ["作业", "task"], material: ["课件", "file"],
-  task: ["待办", "check"], mail: ["邮件", "mail"], event: ["日程", "calendar"]
+  task: ["待办", "check"], mail: ["邮件", "mail"], event: ["日程", "calendar"], memory: ["记忆", "pin"]
 };
+
+// Explicit save commands open the editor, even without a model key. Only a
+// confirmed save writes anything, and the original draft is never sent as chat.
+export function memoryCommand(text) {
+  const match = /^(?:(?:请)?(?:帮我)?记住(?:这条|这件事)?|(?:please\s+)?remember\b(?:\s+that\b)?)\s*[，,:：]?\s*/i.exec(text.trim());
+  return match ? text.trim().slice(match[0].length) : null;
+}
 
 const fields = {
   courses: ["id", "name", "code"],
-  assignments: ["id", "courseId", "title", "titleEn", "course", "code", "category", "due", "submissionState", "isSubmitted", "summary"],
+  assignments: ["id", "courseId", "title", "titleEn", "course", "code", "category", "due", "submissionState", "isSubmitted", "summary", "description"],
   materials: ["id", "courseId", "title", "course", "code", "type", "moduleName", "meta", "source"],
   personalTasks: ["id", "title", "date", "priority", "course", "done"],
   personalSchedule: ["id", "title", "date", "start", "end", "course", "note", "done"],
@@ -49,6 +56,9 @@ export function projectLocalContext(state, tasks, scope, schedule = []) {
     let bytes = 0;
     for (const record of rows) {
       const row = {};
+      if (kind === "assignments" && Array.isArray(record.materialIds)) {
+        row.materialIds = record.materialIds.filter(id => typeof id === "string" && id.length <= 160).slice(0, 20);
+      }
       for (const key of fields[kind]) {
         let value = record[key];
         if (key === "summary" && Array.isArray(value)) value = value.join("\n");
@@ -101,7 +111,7 @@ function uuid() { return crypto.randomUUID(); }
 
 // A pending answer survives an uncertain write. Its stable message IDs let us
 // recognize a completed PUT without asking the model or creating a second turn.
-export function createConversation({ request, route, language, context, addTask, addSchedule, nextId = uuid }) {
+export function createConversation({ request, route, language, context, addTask, addSchedule, useMemory = () => false, nextId = uuid }) {
   const model = reactive({
     revision: -1, scope: "all", messages: [], draft: "", busy: "", failure: "", notice: "", lastScheduleDate: "", pending: null
   });
@@ -170,12 +180,14 @@ export function createConversation({ request, route, language, context, addTask,
     controller = abort;
     try {
       const body = { question, scope, currentRoute: route(), language: language() };
+      if (scope !== "life" && useMemory()) body.useMemory = true;
       if (context) body.context = context(scope);
       const result = await request(endpoint + "ask", { method: "POST", body, signal: abort.signal });
       if (abort.signal.aborted) throw abort.signal.reason;
       if (!result?.answer?.trim()) throw new Error("INVALID_COPILOT_ANSWER");
       model.pending.reply = {
         id: nextId(), role: "assistant", content: result.answer, scope,
+        ...(result.memoryTag && { memoryTag: result.memoryTag }),
         sources: result.sources || [], suggestedTasks: result.suggestedTasks || [],
         ...(result.suggestedSchedule?.length ? { suggestedSchedule: result.suggestedSchedule } : {})
       };

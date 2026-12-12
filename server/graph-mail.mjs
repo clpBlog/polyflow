@@ -18,7 +18,7 @@ async function microsoftJson(fetchImpl, url, options) {
   try {
     response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(15_000), redirect: "error" });
   } catch {
-    throw new ApiError(502, "GRAPH_UNREACHABLE", "服务器暂时连不上 Microsoft 365，请稍后再试。");
+    throw new ApiError(502, "GRAPH_UNREACHABLE", "暂时连不上 Microsoft 365，请稍后再试。");
   }
   const body = await response.json().catch(() => null);
   if (response.status === 429 || response.status >= 500) {
@@ -76,17 +76,19 @@ async function priorityMail(fetchImpl, accessToken) {
   return { fetchedAt: new Date().toISOString(), mails, events: [], counts: { mails: mails.length, unread: mails.filter((m) => m.unread).length, events: 0 } };
 }
 
-// This connector is called after the private router authenticates the single workspace owner.
-export function createGraphMail({ directory, origin, getKey, env = process.env, fetchImpl = fetch }) {
-  const clientId = env.MS_GRAPH_CLIENT_ID?.trim();
-  const clientSecret = env.MS_GRAPH_CLIENT_SECRET?.trim();
-  const tenant = env.MS_GRAPH_TENANT_ID?.trim() || "organizations";
-  const setupIssue = !clientId || !clientSecret ? "请在服务器配置 Microsoft Entra 应用的客户端 ID 和密码。"
+// Native apps are public clients. Never inherit a server registration or secret.
+export function createGraphMail({ directory, origin, getKey, env = process.env, fetchImpl = fetch, desktop }) {
+  const clientId = (desktop ? desktop.clientId : env.MS_GRAPH_CLIENT_ID)?.trim();
+  const clientSecret = desktop ? undefined : env.MS_GRAPH_CLIENT_SECRET?.trim();
+  const tenant = (desktop ? desktop.tenant : env.MS_GRAPH_TENANT_ID)?.trim() || "organizations";
+  const setupIssue = desktop && (!clientId || typeof desktop.openExternal !== "function") ? "此桌面版尚未启用 Microsoft Graph 授权。"
+    : !desktop && (!clientId || !clientSecret) ? "请在服务器配置 Microsoft Entra 应用的客户端 ID 和密码。"
     : !guid.test(clientId) || !(guid.test(tenant) || tenant === "organizations") ? "请检查应用 ID 和租户 ID，使用 Entra 提供的 GUID 或 organizations。" : null;
   const authority = "https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/";
   const redirectUri = origin + callbackPath;
   const file = join(directory, "graph-credential.json");
   let pending;
+  let desktopFlow;
   let access;
   let lastJob = Promise.resolve();
   let inflightSync;
@@ -109,7 +111,7 @@ export function createGraphMail({ directory, origin, getKey, env = process.env, 
       const record = decryptCredential(JSON.parse(contents), await getKey());
       return record.clientId === clientId && record.tenant === tenant ? record : null;
     } catch {
-      throw new ApiError(500, "GRAPH_CREDENTIAL_UNREADABLE", "服务器无法解密 Microsoft 授权，请检查加密密钥或重新授权。");
+      throw new ApiError(500, "GRAPH_CREDENTIAL_UNREADABLE", desktop ? "无法读取本机保存的 Microsoft 授权，请重新连接 Outlook。" : "服务器无法解密 Microsoft 授权，请检查加密密钥或重新授权。");
     }
   }
 
@@ -127,14 +129,14 @@ export function createGraphMail({ directory, origin, getKey, env = process.env, 
 
   async function exchange(fields) {
     const { response, body } = await microsoftJson(fetchImpl, authority + "token", {
-      method: "POST", body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, scope, ...fields })
+      method: "POST", body: new URLSearchParams({ client_id: clientId, ...(desktop ? {} : { client_secret: clientSecret }), scope, ...fields })
     });
     if (!response.ok) {
       if (["invalid_grant", "interaction_required", "consent_required"].includes(body?.error)) {
         throw new ApiError(401, "GRAPH_REAUTH_REQUIRED", "Microsoft 365 要求重新授权，请在设置中连接学校 Outlook。");
       }
       if (["invalid_client", "unauthorized_client", "invalid_scope"].includes(body?.error)) {
-        throw new ApiError(503, "GRAPH_CLIENT_CONFIG", "请检查服务器配置的 Entra 应用密码、委托权限和 Web 回调地址。");
+        throw new ApiError(503, "GRAPH_CLIENT_CONFIG", desktop ? "请联系应用发布者检查 Outlook 登录配置及学校许可。" : "请检查服务器配置的 Entra 应用密码、委托权限和 Web 回调地址。");
       }
       throw new ApiError(502, "GRAPH_AUTH_ERROR", "Microsoft 365 未能完成授权，请检查学校的应用许可。");
     }
@@ -182,6 +184,15 @@ export function createGraphMail({ directory, origin, getKey, env = process.env, 
     }
   }
 
+  function authorizationUrl(state, verifier, redirect) {
+    const url = new URL(authority + "authorize");
+    url.search = new URLSearchParams({
+      client_id: clientId, response_type: "code", response_mode: "query", scope, redirect_uri: redirect,
+      state, code_challenge: digest(verifier), code_challenge_method: "S256", prompt: "select_account"
+    }).toString();
+    return url.href;
+  }
+
   return {
     async status() {
       let record;
@@ -197,17 +208,38 @@ export function createGraphMail({ directory, origin, getKey, env = process.env, 
     },
     begin(res) {
       requireSetup();
+      if (desktop) throw new ApiError(400, "GRAPH_FLOW_INVALID", "请从桌面应用发起授权。");
       const state = randomBytes(32).toString("base64url");
       const binding = randomBytes(32).toString("base64url");
       const verifier = randomBytes(48).toString("base64url");
       pending = { state, binding, verifier, until: Date.now() + 600_000 };
       res.setHeader("Set-Cookie", flowCookie + "=" + binding + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600");
-      const url = new URL(authority + "authorize");
-      url.search = new URLSearchParams({
-        client_id: clientId, response_type: "code", response_mode: "query", scope, redirect_uri: redirectUri,
-        state, code_challenge: digest(verifier), code_challenge_method: "S256", prompt: "select_account"
-      }).toString();
-      return url.href;
+      return authorizationUrl(state, verifier, redirectUri);
+    },
+    async connectDesktop() {
+      requireSetup();
+      if (!desktop) throw new ApiError(400, "GRAPH_FLOW_INVALID", "请从工作台发起授权。");
+      if (desktopFlow) throw new ApiError(409, "GRAPH_AUTH_PENDING", "请在已经打开的浏览器中完成 Microsoft 授权。");
+      const flow = new AbortController();
+      desktopFlow = flow;
+      try {
+        // The server-only distribution need not include desktop files.
+        const { requestAuthorization } = await import("../desktop/graph.mjs");
+        const state = randomBytes(32).toString("base64url");
+        const verifier = randomBytes(48).toString("base64url");
+        const { code, redirect } = await requestAuthorization({
+          state, signal: flow.signal,
+          open: redirect => desktop.openExternal(authorizationUrl(state, verifier, redirect))
+        });
+        await serial(async () => {
+          flow.signal.throwIfAborted();
+          const tokens = await exchange({ grant_type: "authorization_code", code, redirect_uri: redirect, code_verifier: verifier });
+          flow.signal.throwIfAborted();
+          await acceptTokens(tokens);
+        });
+      } finally {
+        desktopFlow = null;
+      }
     },
     async complete(req, res, url) {
       requireSetup();
@@ -231,6 +263,7 @@ export function createGraphMail({ directory, origin, getKey, env = process.env, 
     },
     disconnect() {
       pending = null;
+      desktopFlow?.abort(new ApiError(400, "GRAPH_AUTH_CANCELED", "已取消 Outlook 登录。"));
       return serial(async () => { await rm(file, { force: true }); access = null; });
     }
   };

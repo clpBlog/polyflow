@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import https from "node:https";
 import { join, resolve } from "node:path";
@@ -8,9 +8,13 @@ import { ApiError, readJson, sendJson } from "./http.mjs";
 import { readBrowserMaterial } from "./browser-client.mjs";
 import { MAX_MATERIAL_BYTES } from "./browser-canvas-material.mjs";
 import { serializeWrite, writePrivateJson } from "./private-json.mjs";
+import { materialCacheHash, materialKey, materialQuizStore } from "./material-learning.mjs";
+
+export { materialCacheHash };
 
 const readerScript = fileURLToPath(new URL("../bridge/material_reader.py", import.meta.url));
 const MAX_CACHE_TOTAL_BYTES = 320 * 1024 * 1024;
+const localSample = Symbol("local DS203 sample");
 
 function safeAsciiFilename(name, fallback = "material") {
   const cleaned = String(name || fallback).replace(/[\r\n"\\/:*?<>|\x00-\x1f]/g, "_").trim();
@@ -99,7 +103,30 @@ async function fetchViaCanvasToken(sourceUrl, canvasOrigin, token) {
   };
 }
 
-function demoParsedPayload(material) {
+// A self-contained DS203 example for the built-in local demo. Never substitute
+// it for a synced Canvas file, even if the source happens to use the same ID.
+function sampleLecture(language) {
+  const en = language === "en";
+  const title = en ? "Lecture 8 · Ensemble learning (sample)" : "第 8 讲 · 集成学习（示例）";
+  const bagging = en ? "Bagging trains models independently on resampled data, then combines their predictions, for example by voting."
+    : "Bagging 让多个模型在重采样的数据上独立训练，再汇总预测结果。例如，分类时可以让各模型投票。";
+  const boosting = en ? "Boosting trains models in sequence. Each round uses errors from earlier rounds to improve the combined prediction."
+    : "Boosting 按顺序训练模型。每轮都利用前几轮的误差信息，逐步改进整体预测。";
+  const prompts = en ? [
+    "Three groups work independently and decide by majority vote. Which method is this like?",
+    "Each new group studies the mistakes of earlier groups to improve the answer. Which method is this like?"
+  ] : [
+    "三个小组独立作答，最后按多数票决定结果。这个过程更像哪种方法？",
+    "每个新小组都先看前面小组犯的错误，再设法改进答案。这个过程更像哪种方法？"
+  ];
+  return { title, course: "Data Mining", filename: title,
+    blocks: [{ type: "heading", text: title }, { type: "paragraph", text: bagging }, { type: "paragraph", text: boosting }],
+    quiz: prompts.map((question, answerIndex) => ({
+      question, options: ["Bagging", "Boosting"], answerIndex, explanation: answerIndex ? boosting : bagging
+    })) };
+}
+
+function demoParsedPayload(material, language) {
   const title = material.title || "演示课件";
   return {
     id: material.id,
@@ -123,7 +150,8 @@ function demoParsedPayload(material) {
     slides: [],
     summary: null,
     externalUrl: "",
-    sourceUrl: material.source || ""
+    sourceUrl: material.source || "",
+    ...(material[localSample] ? sampleLecture(language) : {})
   };
 }
 
@@ -206,13 +234,10 @@ export function mockMaterialQuizEnvelope(messages) {
   return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(data) } }] };
 }
 
-export function materialCacheHash(id, source = "") {
-  return createHash("sha256").update(`${id}\n${source}`).digest("hex");
-}
-
 export function createMaterialViewer({
   directory,
   privateMode = false,
+  desktop = null,
   canvasBaseUrl,
   canvasToken = "",
   browserSocket = process.env.POLYFLOW_BROWSER_SOCKET,
@@ -241,7 +266,7 @@ export function createMaterialViewer({
     const text = typeof rawNote === "string" ? rawNote.replace(/\r\n/g, "\n").slice(0, 12000) : "";
     const updatedAt = new Date().toISOString();
     await serializeWrite(notesPath, async () => {
-      const map = await readNotesMap();
+      const map = Object.assign(Object.create(null), await readNotesMap());
       if (text.trim()) {
         map[id] = { text, updatedAt };
       } else {
@@ -260,13 +285,25 @@ export function createMaterialViewer({
       const snapshot = await providers.readSnapshot?.("canvas");
       const found = Array.isArray(snapshot?.materials) ? snapshot.materials.find(m => m?.id === id) : null;
       if (!found) throw new ApiError(404, "MATERIAL_NOT_FOUND", "未在当前已同步的课程资料中找到该条目，请先同步课程。");
+      if (desktop) {
+        if (!snapshot.materialScope) throw new ApiError(401, "CANVAS_BROWSER_LOGIN_REQUIRED", "请先在应用中重新登录并同步课程。");
+        return { ...found, cacheScope: snapshot.materialScope };
+      }
       return found;
     }
     if (Array.isArray(providers.localMaterials)) {
       const found = providers.localMaterials.find(m => m?.id === id);
       if (found) return found;
     }
-    return { id, title: "课程资料预览", course: "", live: false, source: "" };
+    return { id, title: "课程资料预览", course: "", live: false, source: "", [localSample]: id === "m7" };
+  }
+
+  function noteKey(record) {
+    return materialKey(record.id, desktop ? record.cacheScope : "");
+  }
+
+  function cacheKey(record) {
+    return materialCacheHash(noteKey(record), record.source);
   }
 
   function clientProjection(record, stored) {
@@ -293,9 +330,9 @@ export function createMaterialViewer({
     };
   }
 
-  async function ensureCached(record, forceRefresh = false, providers = {}) {
+  async function ensureCached(record, forceRefresh = false, providers = {}, language = "zh") {
     if (!record.live || !record.source) {
-      return demoParsedPayload(record);
+      return demoParsedPayload(record, language);
     }
     const campusOrigin = new URL(canvasBaseUrl).origin;
     let sourceUrl;
@@ -314,7 +351,7 @@ export function createMaterialViewer({
       };
     }
 
-    const key = materialCacheHash(record.id, record.source);
+    const key = cacheKey(record);
     const metaPath = join(cacheDir, `${key}.json`);
     const binPath = join(cacheDir, `${key}.bin`);
 
@@ -335,7 +372,9 @@ export function createMaterialViewer({
       await mkdir(cacheDir, { recursive: true, mode: 0o700 });
       let fetched;
       const activeToken = providers.canvasAccessToken || canvasToken;
-      if (schoolLogin && (await schoolLogin.hasCredentials())) {
+      if (desktop) {
+        fetched = await desktop.fetchMaterial(record);
+      } else if (schoolLogin && (await schoolLogin.hasCredentials())) {
         try {
           fetched = await schoolLogin.fetchMaterial(record.source, MAX_MATERIAL_BYTES);
         } catch (err) {
@@ -397,7 +436,9 @@ export function createMaterialViewer({
       }
 
       if (fetched.kind === "html") {
-        const parsed = await runPythonReader(["html"], fetched.html || "");
+        const parsed = desktop
+          ? await desktop.parseMaterial({ html: fetched.html || "" })
+          : await runPythonReader(["html"], fetched.html || "");
         const stored = {
           title: fetched.title || record.title,
           format: "html",
@@ -407,6 +448,7 @@ export function createMaterialViewer({
           pageCount: 1,
           canInlinePdf: false,
           hasBinary: false,
+          warning: parsed.warning || "",
           blocks: parsed.blocks || [],
           pages: [],
           slides: [],
@@ -431,7 +473,11 @@ export function createMaterialViewer({
       const filename = fetched.meta?.filename || record.title || "material";
       const rawMime = fetched.meta?.mime || "application/octet-stream";
       const isMagicPdf = fetched.binary.subarray(0, 5).equals(Buffer.from("%PDF-"));
-      const parsed = await runPythonReader(["file", binPath, filename, isMagicPdf ? "application/pdf" : rawMime]);
+      const parsed = desktop
+        ? await desktop.parseMaterial({ bytes: fetched.binary, filename, isPdf: isMagicPdf }).catch(() => ({
+          format: isMagicPdf ? "pdf" : "binary", warning: "未能提取文字，仍可下载原文件。"
+        }))
+        : await runPythonReader(["file", binPath, filename, isMagicPdf ? "application/pdf" : rawMime]);
       const isPdf = isMagicPdf || parsed.format === "pdf";
 
       const stored = {
@@ -472,7 +518,7 @@ export function createMaterialViewer({
     }
     summarizeTimestamps.push(now);
 
-    const stored = await ensureCached(record, false, providers);
+    const stored = await ensureCached(record, false, providers, language);
     const langKey = language === "en" ? "en" : "zh";
     if (stored.summaries?.[langKey]) return stored.summaries[langKey];
 
@@ -523,7 +569,7 @@ export function createMaterialViewer({
     };
 
     if (record.live && record.source) {
-      const key = materialCacheHash(record.id, record.source);
+      const key = cacheKey(record);
       const metaPath = join(cacheDir, `${key}.json`);
       const nextStored = { ...stored, summaries: { ...(stored.summaries || {}), [langKey]: summary }, summary };
       await writePrivateJson(metaPath, nextStored).catch(() => {});
@@ -531,7 +577,7 @@ export function createMaterialViewer({
     return summary;
   }
 
-  async function generateMaterialQuiz(record, language, regenerate, providers, signal) {
+  async function generateMaterialQuiz(record, language, regenerate, providers, signal, expectedRevision) {
     const now = Date.now();
     while (summarizeTimestamps.length && summarizeTimestamps[0] <= now - 60_000) summarizeTimestamps.shift();
     if (summarizeTimestamps.length >= 15) {
@@ -539,10 +585,14 @@ export function createMaterialViewer({
     }
     summarizeTimestamps.push(now);
 
-    const stored = await ensureCached(record, false, providers);
+    const stored = await ensureCached(record, false, providers, language);
     const langKey = language === "en" ? "en" : "zh";
-    if (!regenerate && Array.isArray(stored.quizzes?.[langKey]) && stored.quizzes[langKey].length) {
-      return stored.quizzes[langKey];
+    const store = materialQuizStore(directory, record, langKey);
+    const current = await store.read(stored);
+    if ((!regenerate || record[localSample]) && current) return current;
+    const revision = current?.quizRevision || "";
+    if (expectedRevision !== undefined && expectedRevision !== revision) {
+      throw new ApiError(409, "MATERIAL_QUIZ_CHANGED", "自测题或进度已更新，请重新载入。");
     }
 
     const contentText = String(stored.text || "").trim() ||
@@ -584,31 +634,25 @@ export function createMaterialViewer({
     }
     const rawList = Array.isArray(parsed?.questions) ? parsed.questions : [];
     const questions = rawList
-      .filter(q => q && typeof q.question === "string" && Array.isArray(q.options) && q.options.length >= 2)
+      .filter(q => q && typeof q.question === "string" && q.question.trim() &&
+        Array.isArray(q.options) && q.options.length >= 2 && q.options.length <= 4 &&
+        q.options.every(o => typeof o === "string" && o.trim()) &&
+        Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < q.options.length)
       .map(q => {
-        const opts = q.options.map(o => String(o || "").trim().slice(0, 240)).filter(Boolean).slice(0, 4);
-        const idx = Number.isInteger(q.answerIndex) && q.answerIndex >= 0 && q.answerIndex < opts.length ? q.answerIndex : 0;
         return {
           question: q.question.trim().slice(0, 500),
-          options: opts,
-          answerIndex: idx,
+          options: q.options.map(o => o.trim().slice(0, 240)),
+          answerIndex: q.answerIndex,
           explanation: String(q.explanation || "").trim().slice(0, 600)
         };
       })
-      .filter(q => q.options.length >= 2)
       .slice(0, 6);
 
     if (!questions.length) {
       throw new ApiError(502, "MATERIAL_AI_FORMAT", "未能生成有效的自测题目，请重试。");
     }
 
-    if (record.live && record.source) {
-      const key = materialCacheHash(record.id, record.source);
-      const metaPath = join(cacheDir, `${key}.json`);
-      const nextStored = { ...stored, quizzes: { ...(stored.quizzes || {}), [langKey]: questions }, quiz: questions };
-      await writePrivateJson(metaPath, nextStored).catch(() => {});
-    }
-    return questions;
+    return store.replace(questions, revision);
   }
 
   async function handle(req, res, path, providers = {}) {
@@ -620,20 +664,17 @@ export function createMaterialViewer({
       const id = url.searchParams.get("id") || "";
       const refresh = url.searchParams.get("refresh") === "1";
       const [record, notesMap] = await Promise.all([resolveMaterialRecord(id, providers), readNotesMap()]);
-      const noteText = notesMap[record.id]?.text || "";
-      if (!record.live) {
-        sendJson(res, 200, { ...demoParsedPayload(record), note: noteText });
-        return true;
-      }
-      const stored = await ensureCached(record, refresh, providers);
+      const noteText = notesMap[noteKey(record)]?.text || "";
       const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
+      const stored = await ensureCached(record, refresh, providers, lang);
+      const practice = await materialQuizStore(directory, record, lang).read(stored);
       const projected = clientProjection(record, {
         ...stored,
         summary: stored.summaries?.[lang] || stored.summary || null,
-        quiz: stored.quizzes?.[lang] || stored.quiz || null,
+        quiz: null,
         note: noteText
       });
-      sendJson(res, 200, projected);
+      sendJson(res, 200, { ...projected, ...practice, ...(record[localSample] && { sampleQuiz: true }) });
       return true;
     }
 
@@ -641,25 +682,30 @@ export function createMaterialViewer({
       if (req.method !== "PUT") throw new ApiError(405, "METHOD_NOT_ALLOWED", "请使用 PUT。");
       const input = await readJson(req, 64 * 1024);
       const id = typeof input?.id === "string" ? input.id : "";
-      await resolveMaterialRecord(id, providers);
-      sendJson(res, 200, await saveMaterialNote(id, input?.note || ""));
+      const record = await resolveMaterialRecord(id, providers);
+      sendJson(res, 200, await saveMaterialNote(noteKey(record), input?.note || ""));
       return true;
     }
 
     if (path === "/api/materials/quiz") {
-      if (req.method !== "POST") throw new ApiError(405, "METHOD_NOT_ALLOWED", "请使用 POST。");
+      if (!["POST", "PUT", "DELETE"].includes(req.method)) throw new ApiError(405, "METHOD_NOT_ALLOWED", "请使用 POST、PUT 或 DELETE。");
       const input = await readJson(req, 64 * 1024);
       const id = typeof input?.id === "string" ? input.id : "";
       const language = input?.language === "en" ? "en" : "zh";
       const regenerate = Boolean(input?.regenerate);
       const record = await resolveMaterialRecord(id, providers);
+      if (req.method !== "POST") {
+        const store = materialQuizStore(directory, record, language);
+        sendJson(res, 200, await store.answer(input, req.method === "DELETE"));
+        return true;
+      }
       const controller = new AbortController();
       const cancel = () => controller.abort();
       res.once("close", cancel);
       if (res.destroyed) cancel();
       try {
-        const quiz = await generateMaterialQuiz(record, language, regenerate, providers, controller.signal);
-        if (!res.destroyed) sendJson(res, 200, { quiz });
+        const practice = await generateMaterialQuiz(record, language, regenerate, providers, controller.signal, input?.quizRevision);
+        if (!res.destroyed) sendJson(res, 200, practice);
       } finally {
         res.off("close", cancel);
       }
@@ -678,7 +724,7 @@ export function createMaterialViewer({
       if (!stored.hasBinary) {
         throw new ApiError(404, "MATERIAL_NO_BINARY", "该资料是课程网页或外部链接，没有独立文件可供下载。");
       }
-      const key = materialCacheHash(record.id, record.source);
+      const key = cacheKey(record);
       const binPath = join(cacheDir, `${key}.bin`);
       const bytes = await readFile(binPath);
       const isSafePdf = stored.canInlinePdf && bytes.subarray(0, 5).equals(Buffer.from("%PDF-"));

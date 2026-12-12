@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Icon from "../components/Icon.js";
 import { PageHead } from "../components/ui.js";
-import { isAttendance, state, toast } from "../store.js";
+import { isAttendance, desktop, browserCanvasNeedsLogin, state, toast, go } from "../store.js";
 import { courseColor } from "../utils.js";
 import { courseOptions, matchesCourse, shortCourseCode } from "../courseFilters.js";
 import { loadSchoolLoginStatus, schoolLoginState } from "../schoolLogin.js";
@@ -78,6 +78,7 @@ export default {
 
     async function handleSyncCanvas(silent = false) {
       if (gradebook.syncingCanvas) return;
+      if (desktop && (state.integration.canvas.source !== "browser" || browserCanvasNeedsLogin.value)) return go("settings");
       const prevKey = selectedKey.value;
       const ok = await syncGradesFromCanvas({ silent });
       if (ok && (!prevKey || !gradebook.courses.some(c => c.courseKey === prevKey))) {
@@ -234,14 +235,14 @@ export default {
     });
 
     onMounted(async () => {
-      await Promise.all([loadGradebook(), loadSchoolLoginStatus()]);
+      await Promise.all([loadGradebook(), !desktop && loadSchoolLoginStatus()]);
       if (ensureSyncedCoursesInGradebook()) queueSave();
       if (!selectedKey.value && evaluatedCourses.value.length) {
         selectedKey.value = pickBestDefaultCourse();
       }
       // Auto-sync real Canvas scores on first visit if school login is configured and items are still placeholders
       const hasRealCanvasItems = gradebook.courses.some(c => c.items.some(it => String(it.id || "").startsWith("ca-")));
-      if (schoolLoginState.configured && !hasRealCanvasItems) {
+      if ((desktop ? state.integration.canvas.source === "browser" && !browserCanvasNeedsLogin.value : schoolLoginState.configured) && !hasRealCanvasItems) {
         await handleSyncCanvas(true);
       }
     });
@@ -254,7 +255,7 @@ export default {
     });
 
     return {
-      state, gradebook, schoolLoginState, activeScale, targetChoices, evaluatedCourses, gpaSummary,
+      state, desktop, gradebook, schoolLoginState, activeScale, targetChoices, evaluatedCourses, gpaSummary,
       selectedKey, activeCourse, activeEvaluated, matchingAssignments,
       customCourseName, customCourseCredits,
       courseColor, shortCourseCode, selectCourse, changeScale, queueSave, handleSyncCanvas,
@@ -291,7 +292,7 @@ export default {
         <div class="dash-panel grade-stat-card">
           <span class="grade-stat-label"><Icon name="layers" :size="16" />{{ $t('计入 GPA 学分') }}</span>
           <strong>{{ gpaSummary.totalCredits }}<small>{{ $t('学分') }}</small></strong>
-          <p>{{ $t('共 {0} 门课程 · {1}', gradebook.courses.length, gradebook.saving ? '正在保存…' : '自动跨端保存') }}</p>
+          <p>{{ $t('共 {0} 门课程 · {1}', gradebook.courses.length, gradebook.saving ? '正在保存…' : desktop ? '保存在这台电脑上' : '自动跨端保存') }}</p>
         </div>
       </section>
 

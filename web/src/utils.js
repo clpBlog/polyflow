@@ -137,10 +137,10 @@ export async function api(path, { method = "GET", body, headers = {}, withHeader
     });
   } catch (cause) {
     if (signal?.aborted) throw signal.reason || cause;
-    const error = new Error(document.documentElement.dataset.deployment === "private"
+    const error = new Error(document.documentElement.dataset.desktop === "true" ? "无法读取本机工作台，请重试或重新打开 PolyFlow。" : document.documentElement.dataset.deployment === "private"
       ? "暂时连不上个人服务器，请检查网络后重试。"
       : "连不上本地服务。请用“启动 PolyFlow”或 npm start 启动后再试。");
-    error.code = "PROXY_UNREACHABLE";
+    error.code = document.documentElement.dataset.desktop === "true" ? "DESKTOP_UNREACHABLE" : "PROXY_UNREACHABLE";
     throw error;
   }
   let data = {};

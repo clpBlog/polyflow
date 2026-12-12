@@ -17,7 +17,7 @@ const socketCookieName = "__Secure-polyflow-desktop";
 const socketTicketSeconds = 300;
 
 // One owner behind an HTTPS reverse proxy. This mode never starts a desktop connector.
-export function createPrivateServer({ dataRoot, appName, appVersion, institution, canvasBaseUrl, origin, password, syncKey, getKey, canvasToken, fetchCanvasToken, ai, schoolLogin = null, browserSocket = process.env.POLYFLOW_BROWSER_SOCKET }) {
+export function createPrivateServer({ desktop, dataRoot, appName, appVersion, institution, canvasBaseUrl, origin, password, syncKey, getKey, canvasToken, fetchCanvasToken, ai, schoolLogin = null, browserSocket = process.env.POLYFLOW_BROWSER_SOCKET }) {
   if (!origin || new URL(origin).protocol !== "https:" || new URL(origin).origin !== origin) {
     throw new Error("POLYFLOW_PUBLIC_ORIGIN 需要填写完整的 HTTPS 来源，例如 https://planner.example.com");
   }
@@ -26,8 +26,9 @@ export function createPrivateServer({ dataRoot, appName, appVersion, institution
   }
   const device = syncKey ? digest("Bearer " + syncKey) : null;
   const directory = join(dataRoot, "private");
-  const owner = createOwnerAuth({ directory, password, syncKey });
-  const sources = createPrivateSources({ directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket, schoolLogin });
+  const owner = createOwnerAuth({ directory, password, syncKey, username: desktop ? "polyflow" : undefined });
+  const sources = createPrivateSources({ desktop, directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket, schoolLogin,
+    hasDeviceOutlook: () => hasSnapshot("outlook") });
   const handleDisplay = createBrowserDisplay(browserSocket ? join(dirname(browserSocket), "display.sock") : null);
   const queues = new Map();
   const pathFor = (source) => join(directory, source + ".json");
@@ -123,6 +124,35 @@ export function createPrivateServer({ dataRoot, appName, appVersion, institution
       throw new ApiError(403, "FORBIDDEN_ORIGIN", "请从个人工作台操作。");
     }
     if (!path.startsWith("/api/")) return false;
+    if (desktop && path.startsWith("/api/desktop/")) {
+      if (path === "/api/desktop/canvas" && req.method === "POST") {
+        await sources.importBrowserCanvas();
+      } else if (path === "/api/desktop/canvas" && req.method === "DELETE") {
+        await sources.disconnectBrowserCanvas();
+      } else if (path === "/api/desktop/canvas/saved" && req.method === "DELETE") {
+        await desktop.forgetCredentials();
+      } else if (desktop.mail && path === "/api/desktop/outlook-web" && req.method === "POST") {
+        await sources.connectDesktopMail();
+      } else if (desktop.mail && path === "/api/desktop/outlook-web" && req.method === "DELETE") {
+        await sources.disconnectBrowserMail();
+      } else if (desktop.mail && path === "/api/desktop/outlook-web/show" && req.method === "POST") {
+        await desktop.mail.show();
+      } else if (desktop.mail && path === "/api/desktop/outlook-web/locate" && req.method === "POST") {
+        await sources.locateDesktopMail((await readJson(req, 1024))?.id);
+        sendJson(res, 200, { opened: true });
+        return true;
+      } else if (path === "/api/desktop/outlook" && req.method === "POST") {
+        await sources.connectDesktopGraph();
+      } else if (path === "/api/desktop/ai" && ["POST", "DELETE"].includes(req.method)) {
+        const key = req.method === "DELETE" ? "" : (await readJson(req, 2048))?.key;
+        if (req.method === "POST" && (typeof key !== "string" || !/^[A-Za-z0-9._-]{12,512}$/.test(key))) {
+          throw new ApiError(400, "INVALID_AI_KEY", "请检查 DeepSeek 密钥。");
+        }
+        await desktop.setAiKey(key);
+      } else throw new ApiError(404, "NOT_FOUND", "没有这个接口。");
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
     if (path.startsWith("/api/auth/")) {
       if (req.method !== "POST") throw new ApiError(405, "METHOD_NOT_ALLOWED", "请使用 POST。");
       if (path === "/api/auth/logout") {
@@ -188,7 +218,8 @@ export function createPrivateServer({ dataRoot, appName, appVersion, institution
       await ai.handle(req, res, path);
     } else if (path === "/api/integrations/canvas/calendar" && req.method === "POST") {
       const body = await readJson(req);
-      await sources.connectCalendar(body?.url);
+      const url = body?.url;
+      await sources.connectCalendar(typeof url === "string" && desktop?.publicCanvasUrl ? desktop.publicCanvasUrl(url) : url);
       sendJson(res, 200, {ok: true});
     } else if (path === "/api/integrations/canvas/calendar" && req.method === "DELETE") {
       await sources.disconnectCalendar();
@@ -220,14 +251,21 @@ export function createPrivateServer({ dataRoot, appName, appVersion, institution
       sendJson(res, 200, {ok: true});
     } else if (path === "/api/integrations/status" && req.method === "GET") {
       const [canvas, outlook, direct] = await Promise.all([hasSnapshot("canvas"), hasSnapshot("outlook"), sources.status()]);
+      const browserMailId = direct.browserMailAutomatic && outlook ? null : direct.browserMailId;
+      const sharedBrowser = Boolean(!desktop && browserSocket && !direct.outlook.connected && !direct.outlook.needsLogin && (browserMailId || !outlook));
+      const browserNeedsLogin = sharedBrowser && direct.browserMailError === "OUTLOOK_LOGIN_REQUIRED";
       sendJson(res, 200, {
-        app: { name: appName, version: appVersion, institution, deployment: "private-server", ownerUsername: await owner.username(), accountEditable: true, personalTasksSync: true, workspaceStateSync: true, browserEnabled: Boolean(browserSocket) },
+        app: { name: appName, version: appVersion, institution, deployment: "private-server", ownerUsername: desktop ? "" : await owner.username(), accountEditable: !desktop, personalTasksSync: true, workspaceStateSync: true, browserEnabled: Boolean(browserSocket) },
         deepseek: ai?.status ?? { configured: false, model: "deepseek-chat", mock: false },
         canvas: { configured: Boolean(direct.canvas || canvas), source: direct.canvas || (canvas ? "device" : null), mode: direct.canvas || "snapshot", calendarEnabled: true, baseUrl: canvasBaseUrl, bridgeEnabled: false,
+          ...(desktop && await desktop.credentialsStatus?.()),
           connectionId: direct.canvasConnectionId, calendarConnected: direct.calendarConnected, browserConnected: direct.browserCanvasConnected,
-          browserNeedsLogin: direct.browserCanvasError?.code === "CANVAS_BROWSER_LOGIN_REQUIRED",
+          browserNeedsLogin: direct.browserCanvasError?.code === "CANVAS_BROWSER_LOGIN_REQUIRED" || Boolean(desktop && direct.canvas === "browser" && !desktop.isSignedIn()),
           oauthEnabled: direct.canvasAuth.available, oauthConnected: direct.canvasAuth.connected, oauthNeedsLogin: direct.canvasAuth.needsLogin, oauthSetupIssue: direct.canvasAuth.setupIssue },
-        outlook: { configured: Boolean(direct.outlook.connected || direct.browserMailId || outlook), source: direct.outlook.connected ? "graph" : direct.browserMailId ? "browser" : outlook ? "device" : null, connectionId: direct.outlook.connectionId || direct.browserMailId || null, graphEnabled: direct.outlook.available, needsLogin: direct.outlook.needsLogin, setupIssue: direct.outlook.setupIssue, bridgeEnabled: false, localEnabled: false }
+        outlook: { configured: Boolean(direct.outlook.connected || browserMailId || outlook), source: direct.outlook.connected ? "graph" : browserMailId ? "browser" : outlook ? "device" : null, connectionId: direct.outlook.connectionId || browserMailId || null, graphEnabled: direct.outlook.available, needsLogin: direct.outlook.needsLogin || browserNeedsLogin || Boolean(desktop?.mail && browserMailId && !desktop.mail.isSignedIn()),
+          ...(!desktop && browserSocket && { browserAutoAvailable: sharedBrowser && !direct.browserMailPaused, browserAutoPaused: direct.browserMailPaused, browserNeedsLogin,
+            cached: Boolean(browserMailId && direct.browserMailFetchedAt), fetchedAt: browserMailId ? direct.browserMailFetchedAt : null }),
+          ...(desktop && { webEnabled: Boolean(desktop.mail) }), setupIssue: direct.outlook.setupIssue, bridgeEnabled: false, localEnabled: false }
       });
     } else {
       const match = /^\/api\/(canvas|outlook)\/sync$/.exec(path);

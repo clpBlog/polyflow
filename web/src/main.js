@@ -1,6 +1,6 @@
 import { createApp } from "vue";
 import App from "./App.js";
-import { state, privateServer, initRouter, applyTheme, loadStatus, syncCanvas, syncOutlook, needsLogin, outlookNeedsLogin, toast } from "./store.js";
+import { state, privateServer, desktop, initRouter, applyTheme, loadStatus, syncCanvas, syncOutlook, refreshManualPrioritySummary, needsLogin, outlookNeedsLogin, toast } from "./store.js";
 import { initializeLanguage } from "./i18n.js";
 import { installMotion } from "./motion.js";
 import { enablePersonalTaskSync, personalTasks } from "./personalTasks.js";
@@ -14,6 +14,10 @@ const app = createApp(App);
 initializeLanguage(app, state, personalTasks);
 installMotion(app);
 app.mount("#app");
+refreshManualPrioritySummary();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshManualPrioritySummary();
+});
 loadStatus().then(() => {
   if (!privateServer || state.route !== "settings") return;
   const url = new URL(location.href);
@@ -36,6 +40,6 @@ setInterval(() => {
   if (state.integration.outlook.configured && !state.mailSync.connecting && !outlookNeedsLogin.value) syncOutlook({ silent: true });
 }, 5 * 60 * 1000);
 
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+if (!desktop && "serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }

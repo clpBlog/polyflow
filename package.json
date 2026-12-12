@@ -1,6 +1,7 @@
 {
   "name": "polyflow",
   "version": "1.0.0",
+  "desktopVersion": "1.0.9",
   "private": true,
   "description": "Chinese-first Canvas and Outlook learning workspace with a DeepSeek server proxy.",
   "type": "module",

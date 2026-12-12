@@ -1,18 +1,34 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { decryptCredential, encryptCredential } from "./credential-crypto.mjs";
 import { syncCanvasCalendar } from "./cloud-canvas.mjs";
 import { createCanvasOAuth } from "./canvas-oauth.mjs";
 import { createGraphMail } from "./graph-mail.mjs";
 import { ApiError } from "./http.mjs";
 import { readBrowser } from "./browser-client.mjs";
+import { outlookOrigins } from "./mail-reader-state.mjs";
 import { snapshotPayload } from "./publish-snapshot.mjs";
 
 const refreshInterval = 5 * 60_000;
+const priorityBusyDelays = [2_000, 6_000, 15_000];
 
-function browserCourseSnapshot(result, previous) {
+function browserCourseSnapshot(result, previous, localDetails = false) {
   const data = snapshotPayload("canvas", result);
+  // The desktop adapter has already normalized these to plain text. Keep
+  // assignment instructions locally without changing remote snapshot fields.
+  if (localDetails) {
+    data.materials.forEach((item, index) => {
+      item.moduleId = result.materials[index].moduleId;
+    });
+    data.assignments.forEach((assignment, index) => {
+      const details = result.assignments[index];
+      assignment.description = details.description.slice(0, 20000);
+      assignment.requirements = details.requirements.slice(0, 12);
+      if (details.materialIds?.length) assignment.materialIds = details.materialIds.slice(0, 20);
+    });
+  }
   const roster = new Set(data.courses.map(course => course.id));
   function unavailable(ids = []) {
     if (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id) || !roster.has(id))) {
@@ -45,14 +61,16 @@ function browserCourseSnapshot(result, previous) {
   return data;
 }
 
-export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket, schoolLogin = null }) {
-  const graph = createGraphMail({ directory, origin, getKey });
-  const school = createCanvasOAuth({ directory, origin, canvasBaseUrl, getKey });
+export function createPrivateSources({ desktop, directory, origin, canvasBaseUrl, getKey, canvasToken, fetchCanvasToken, browserSocket, schoolLogin = null, hasDeviceOutlook = () => false, waitForBrowser = sleep }) {
+  const graph = createGraphMail({ directory, origin, getKey, desktop: desktop?.graph, env: desktop ? {} : process.env });
+  const school = createCanvasOAuth({ directory, origin, canvasBaseUrl, getKey, env: desktop ? {} : process.env });
   const feedFile = join(directory, "canvas-calendar-connection.json");
   const browserCanvasFile = join(directory, "browser-canvas.json");
+  const browserMailEnabled = Boolean(desktop?.mail || browserSocket);
   const browserMailFile = join(directory, "browser-outlook.json");
   const cacheFile = (source) => join(directory, "direct-" + source + ".json");
   const pending = new Map();
+  let priorityRetry;
   const tokenId = canvasToken && createHash("sha256").update(canvasBaseUrl + "\n" + canvasToken).digest("hex");
 
   async function read(file) {
@@ -70,17 +88,18 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
   }
 
   // Serialize a refresh with account replacement/disconnect for that provider.
-  function serial(source, action) {
-    const before = pending.get(source) || Promise.resolve();
-    const work = before.catch(() => {}).then(action);
-    pending.set(source, work);
-    return work.finally(() => { if (pending.get(source) === work) pending.delete(source); });
+  function serial(source, action, sameRequest = "") {
+    const before = pending.get(source);
+    if (sameRequest && before?.key === sameRequest) return before.work;
+    const work = (before?.work || Promise.resolve()).catch(() => {}).then(action);
+    pending.set(source, { work, key: sameRequest });
+    return work.finally(() => { if (pending.get(source)?.work === work) pending.delete(source); });
   }
 
   async function canvasConnections() {
     const hasPythonLogin = Boolean(schoolLogin && await schoolLogin.hasCredentials());
     const [grant, rawBrowser, feed] = await Promise.all([
-      school.status(), (browserSocket || hasPythonLogin) ? read(browserCanvasFile) : null, read(feedFile)
+      school.status(), (desktop || browserSocket || hasPythonLogin) ? read(browserCanvasFile) : null, read(feedFile)
     ]);
     const browser = rawBrowser || (hasPythonLogin ? { id: randomUUID(), checkedAt: "1970-01-01T00:00:00.000Z", data: null } : null);
     return { grant, browser, feed };
@@ -100,13 +119,13 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
     try {
       const usePython = Boolean(schoolLogin && await schoolLogin.hasCredentials());
       const result = await serial("browser", () =>
-        usePython ? schoolLogin.syncCanvas() : readBrowser(browserSocket, "/canvas/courses")
+        desktop ? desktop.syncCanvas() : usePython ? schoolLogin.syncCanvas() : readBrowser(browserSocket, "/canvas/courses")
       );
       const account = typeof result.sourceAccountKey === "string" && /^[a-f0-9]{64}$/.test(result.sourceAccountKey)
         ? result.sourceAccountKey : null;
       const changedAccount = Boolean(account && sourceAccountKey && account !== sourceAccountKey);
       if (changedAccount) hideCached = true;
-      data = browserCourseSnapshot(result, account && account === sourceAccountKey ? record.data : null);
+      data = browserCourseSnapshot(result, account && account === sourceAccountKey ? record.data : null, Boolean(desktop));
       if (changedAccount) id = randomUUID();
       sourceAccountKey = account;
       hideCached = false;
@@ -169,13 +188,22 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
       const connection = links ? canvasSource(links) : await graph.status();
       const id = source === "canvas" ? connection?.id : connection.connectionId;
       if (!id) {
-        if (source !== "outlook" || !browserSocket) return null;
+        if (source !== "outlook" || !browserMailEnabled) return null;
         const saved = await read(browserMailFile);
-        if (!saved) return null;
-        if (!force && Date.now() - Date.parse(saved.data.fetchedAt) < refreshInterval) return saved.data;
-        try { return await readBrowserMail(saved.id); }
+        // Web mail on desktop is read only on demand, never by the timer.
+        if (desktop?.mail) return saved && (force ? readBrowserMail(saved) : saved.data);
+        if (connection.needsLogin || saved?.paused || ((!saved || saved.automatic) && await hasDeviceOutlook())) return null;
+        if (!force && (!scheduled || !saved?.data || Date.now() - Date.parse(saved.checkedAt || saved.data.fetchedAt) < refreshInterval)) {
+          return saved?.data ? browserMailSnapshot(saved) : null;
+        }
+        const record = saved || { id: randomUUID(), automatic: true };
+        try { return await readBrowserMail(record, force && !scheduled); }
         catch (error) {
-          return { ...saved.data, warnings: [error instanceof ApiError ? error.message : "暂时无法更新，正在显示上次读取的重点邮件。"] };
+          const cause = error instanceof ApiError ? error : new ApiError(502, "BROWSER_UNAVAILABLE", "暂时无法读取重点邮件，请稍后重试。");
+          const failed = { ...record, checkedAt: new Date().toISOString(), error: { code: cause.code, message: cause.message } };
+          await write(browserMailFile, failed);
+          if (failed.data) return browserMailSnapshot(failed);
+          throw cause;
         }
       }
       const record = await read(cacheFile(source));
@@ -194,7 +222,7 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
       }
       await write(cacheFile(source), { id, data });
       return data;
-    });
+    }, source === "outlook" && force ? "refresh" : "");
   }
 
   const timer = setInterval(() => Promise.allSettled(
@@ -202,11 +230,74 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
   ), refreshInterval);
   timer.unref();
 
-  async function readBrowserMail(id) {
-    const result = await serial("browser", () => readBrowser(browserSocket, "/outlook/flagged"));
-    const data = snapshotPayload("outlook", result);
-    await write(browserMailFile, { id, data });
+  function browserMailSnapshot(record) {
+    const data = { ...record.data, source: "browser", connectionId: record.id, cached: true };
+    if (record.error) {
+      data.warningCode = record.error.code;
+      data.warnings = [...(data.warnings || []), record.error.message];
+    }
     return data;
+  }
+
+  async function requestBrowserMail(retryBusy) {
+    if (desktop?.mail) return desktop.mail.request("/outlook/flagged");
+    const request = () => serial("browser", () => readBrowser(browserSocket, "/outlook/flagged"));
+    if (!retryBusy) return request();
+
+    const controller = new AbortController();
+    priorityRetry = controller;
+    // Reserve the full 115s for an accepted scan within the proxy's 180s.
+    const deadline = performance.now() + 30_000;
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          if (pending.has("browser")) throw new ApiError(409, "BROWSER_BUSY", "服务器 Chrome 正在同步，请稍后再试。");
+          return await request();
+        } catch (error) {
+          const delay = priorityBusyDelays[attempt];
+          if (error?.code !== "BROWSER_BUSY" || !delay || controller.signal.aborted || performance.now() + delay > deadline) throw error;
+          try { await waitForBrowser(delay, undefined, { signal: controller.signal }); }
+          catch (cause) { if (!controller.signal.aborted) throw cause; }
+          if (controller.signal.aborted || performance.now() > deadline) throw error;
+        }
+      }
+    } finally { priorityRetry = null; }
+  }
+
+  async function readBrowserMail(record, retryBusy = false) {
+    const result = await requestBrowserMail(retryBusy);
+    const data = snapshotPayload("outlook", result);
+    const byId = new Map(result.mails.map(mail => [mail.id, mail]));
+    for (const mail of data.mails) {
+      const row = byId.get(mail.id);
+      if (desktop?.mail || (typeof row.sourceKey === "string" && row.sourceKey.length <= 4000 &&
+          outlookOrigins.has(row.sourceOrigin) &&
+          row.sourceKey.startsWith("outlook:" + row.sourceOrigin + ":"))) {
+        mail.sourceKey = row.sourceKey;
+        mail.sourceOrigin = row.sourceOrigin;
+      }
+    }
+    if (Array.isArray(result.warnings)) data.warnings = result.warnings.filter(v => typeof v === "string").slice(0, 10);
+    if (typeof result.priorityComplete === "boolean") data.priorityComplete = result.priorityComplete;
+    if (result.priorityComplete === false) {
+      if (Number.isSafeInteger(result.scanned) && result.scanned >= 0) data.scanned = result.scanned;
+      if (result.verifiedEmptyView === true) data.verifiedEmptyView = true;
+      if (!data.mails.length) {
+        if (desktop?.mail || !(data.scanned > 0 || data.verifiedEmptyView)) {
+          throw new ApiError(409, "OUTLOOK_PRIORITY_LIST", "Outlook 重点邮件列表尚未完整载入，请稍后重试。");
+        }
+        const note = "本次已检查的范围内未发现重点邮件。" + (record.data?.mails?.length ? "已保留上次同步的邮件。" : "收件箱的其他部分尚未检查。");
+        data.warnings = [note, ...(data.warnings || [])];
+      }
+      const seen = new Set(data.mails.map(mail => mail.id));
+      data.mails.push(...(record.data?.mails || []).filter(mail => !seen.has(mail.id)));
+      data.counts.mails = data.mails.length;
+      data.counts.unread = data.mails.filter(mail => mail.unread).length;
+      if (!data.warnings?.length) data.warnings = ["本次未能检查完整的重点邮件列表。"];
+    }
+    const updated = { id: record.id, data, checkedAt: new Date().toISOString(), ...(record.automatic && { automatic: true }) };
+    await write(browserMailFile, updated);
+    return desktop?.mail ? data : browserMailSnapshot(updated);
   }
 
   // Ask PolyFlow reads only the snapshot belonging to the selected connection.
@@ -223,8 +314,13 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
         const grant = await graph.status();
         if (grant.connectionId) return matching(grant.connectionId);
         if (grant.needsLogin) return null;
-        const browser = browserSocket && await read(browserMailFile);
-        return browser ? (browser.hideCached ? null : browser.data) : loadDevice();
+        const browser = browserMailEnabled && await read(browserMailFile);
+        if (!browser || browser.paused) return loadDevice();
+        if (browser.automatic) {
+          const device = await loadDevice();
+          if (device) return device;
+        }
+        return browser.hideCached ? null : browser.data || null;
       }
       const links = await canvasConnections();
       const active = canvasSource(links);
@@ -233,7 +329,8 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
       if (active.kind === "oauth" || active.kind === "token") return matching(active.id);
       const calendar = links.feed && (links.feed.data || await matching(links.feed.id));
       if (active.kind === "calendar") return calendar;
-      return { ...links.browser.data, events: calendar?.events || [] };
+      return { ...links.browser.data, events: calendar?.events || [],
+        ...(desktop && { materialScope: links.browser.sourceAccountKey }) };
     });
   }
 
@@ -242,19 +339,50 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
     async status() {
       const [links, outlook] = await Promise.all([canvasConnections(), graph.status()]);
       const canvas = canvasSource(links);
-      const browserMailId = browserSocket && !outlook.connected ? (await read(browserMailFile))?.id : null;
+      const browser = browserMailEnabled && !outlook.connected ? await read(browserMailFile) : null;
       return { canvas: canvas?.kind, canvasConnectionId: ["oauth", "calendar", "browser"].includes(canvas?.kind) ? canvas.id : null,
         canvasAuth: links.grant, calendarConnected: Boolean(links.feed), browserCanvasConnected: Boolean(links.browser),
-        browserCanvasError: links.browser?.error, outlook, browserMailId };
+        browserCanvasError: links.browser?.error, outlook, browserMailId: browser?.data ? browser.id : null,
+        browserMailAutomatic: browser?.automatic === true, browserMailPaused: browser?.paused === true,
+        browserMailError: browser?.error?.code, browserMailFetchedAt: browser?.data?.fetchedAt || null };
     },
     refresh,
     importBrowserCanvas: () => serial("canvas", async () => {
       if ((await school.status()).connectionId) throw new ApiError(409, "CANVAS_SOURCE_ACTIVE", "请先在设置中断开 Canvas 学校授权，再切换课程来源。");
+      const account = desktop && await desktop.loginCanvas();
       const previous = await read(browserCanvasFile);
+      // A failed sync after account replacement must not expose the former snapshot.
+      if (previous && account && account !== previous.sourceAccountKey) previous.hideCached = true;
       const updated = await readBrowserCanvas(previous || { id: randomUUID(), data: null }, true);
       if (updated.error) throw new ApiError(updated.error.status, updated.error.code, updated.error.message);
     }),
-    disconnectBrowserCanvas: () => serial("canvas", () => rm(browserCanvasFile, { force: true })),
+    disconnectBrowserCanvas: () => serial("canvas", async () => {
+      if (desktop) {
+        await desktop.forgetCredentials?.();
+        await desktop.disconnectCanvas();
+      }
+      await rm(browserCanvasFile, { force: true });
+    }),
+    connectDesktopMail: () => serial("outlook", async () => {
+      if ((await graph.status()).connected) throw new ApiError(409, "GRAPH_SOURCE_ACTIVE", "请先断开 Microsoft 授权，再切换邮件来源。");
+      if (desktop.mail.isSignedIn() && await read(browserMailFile)) return;
+      await desktop.mail.connect();
+      // No mailbox inspection here. Start with an empty priority view so
+      // switching accounts never resurrects another user's priority cache.
+      const data = { mails: [], events: [], counts: { mails: 0, unread: 0, events: 0 } };
+      await write(browserMailFile, { id: randomUUID(), data });
+    }),
+    locateDesktopMail: id => serial("outlook", async () => {
+      const row = (await read(browserMailFile))?.data.mails.find(mail => mail.id === id);
+      if (!row) throw new ApiError(404, "MAIL_NOT_FOUND", "没有找到这封邮件，请重新读取重点邮件。");
+      return desktop.mail.request("/outlook/locate", { mail: { sourceKey: row.sourceKey,
+        sourceOrigin: row.sourceOrigin, sourceURL: row.link, title: row.subject, preview: row.preview } });
+    }),
+    connectDesktopGraph: () => serial("outlook", async () => {
+      if (desktop?.mail && await read(browserMailFile)) throw new ApiError(409, "WEB_SOURCE_ACTIVE", "请先断开 Outlook 网页版，再切换邮件来源。");
+      await graph.connectDesktop();
+      await rm(cacheFile("outlook"), { force: true });
+    }),
     connectCalendar(url) {
       return serial("canvas", async () => {
         if ((await school.status()).connectionId) throw new ApiError(409, "CANVAS_SOURCE_ACTIVE", "请先在设置中断开 Canvas 学校登录，再更换日历订阅。");
@@ -287,17 +415,28 @@ export function createPrivateSources({ directory, origin, canvasBaseUrl, getKey,
     beginGraph: (res) => graph.begin(res),
     completeGraph: (req, res, url) => serial("outlook", async () => {
       await graph.complete(req, res, url);
-      await rm(browserMailFile, { force: true });
+      if (!desktop && browserSocket) await write(browserMailFile, { paused: true });
+      else await rm(browserMailFile, { force: true });
     }),
     importBrowserMail: () => serial("outlook", async () => {
       if ((await graph.status()).connected) throw new ApiError(409, "GRAPH_SOURCE_ACTIVE", "请先断开 Microsoft 授权，再切换邮件来源。");
-      return readBrowserMail(randomUUID());
+      const previous = await read(browserMailFile);
+      return readBrowserMail(previous?.data ? { ...previous, automatic: false } : { id: randomUUID() }, true);
     }),
-    disconnectBrowserMail: () => serial("outlook", () => rm(browserMailFile, { force: true })),
+    disconnectBrowserMail: () => {
+      priorityRetry?.abort();
+      return serial("outlook", async () => {
+        if (desktop?.mail) await desktop.mail.disconnect();
+        if (!desktop && browserSocket) await write(browserMailFile, { paused: true });
+        else await rm(browserMailFile, { force: true });
+      });
+    },
     disconnectGraph() {
       return serial("outlook", async () => {
+        const pauseBrowser = !desktop && browserSocket && (await graph.status()).connected && !await read(browserMailFile);
         await graph.disconnect();
         await rm(cacheFile("outlook"), { force: true });
+        if (pauseBrowser) await write(browserMailFile, { paused: true });
       });
     }
   };

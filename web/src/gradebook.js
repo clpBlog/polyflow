@@ -1,6 +1,6 @@
 import { computed, reactive } from "vue";
 import { api, readStorage, writeStorage } from "./utils.js";
-import { privateServer, state, toast } from "./store.js";
+import { privateServer, desktop, state, toast } from "./store.js";
 
 const STORAGE_KEY = "polyflow-gradebook-v1";
 
@@ -204,7 +204,7 @@ export function saveGradebook() {
     } catch (error) {
       if (error?.status === 409) {
         await loadGradebook();
-        toast("已同步其他设备上的最新算分表");
+        toast(desktop ? "已载入最新算分表" : "已同步其他设备上的最新算分表");
       } else {
         gradebook.error = error?.message || "保存失败，请重试。";
         toast(gradebook.error);

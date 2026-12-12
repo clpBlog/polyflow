@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
 import Icon from "./Icon.js";
-import { state, authorizeSchoolAccount, browserCanvasNeedsLogin, changePrivateConnection, loadStatus, syncBrowserCourses, syncCanvas, syncOutlook } from "../store.js";
+import { state, authorizeSchoolAccount, browserCanvasNeedsLogin, browserPriority, priorityMailState, changePrivateConnection, loadStatus, syncBrowserCourses, syncCanvas, syncOutlook } from "../store.js";
 import { dateTime } from "../utils.js";
 import { makeTranslator } from "../i18n.js";
 
@@ -40,13 +40,17 @@ export default {
       if (state.canvasSync.error || state.canvasSync.warning) return { label: "同步提醒", tone: "warn" };
       return canvas.value.configured ? { label: state.canvasSync.lastSync ? "已同步" : "已连接", tone: "ok" } : { label: "可选配置", tone: "" };
     });
-    const mailStatus = computed(() => outlook.value.needsLogin ? { label: "需登录验证", tone: "warn" }
+    const browserStatus = { ready: ["共用 Outlook 会话", "info"], working: ["正在处理…", "info"], loading: ["同步中", "info"],
+      paused: ["已停止读取", ""], login: ["需登录验证", "warn"], error: ["暂时不可用", "warn"],
+      partial: ["同步提醒", "warn"], synced: ["已同步", "ok"], empty: ["已同步", "ok"] };
+    const mailStatus = computed(() => browserPriority.value ? { label: browserStatus[priorityMailState.value][0], tone: browserStatus[priorityMailState.value][1] } : outlook.value.needsLogin ? { label: "需登录验证", tone: "warn" }
       : state.mailSync.error ? { label: "同步提醒", tone: "warn" } : state.mailSync.busy ? { label: "同步中", tone: "info" }
       : outlook.value.configured ? { label: "已连接", tone: "ok" } : { label: "可选配置", tone: "" });
-    return { state, notice, canvasState, mailStatus, canvas, outlook, browserEnabled, browserCanvasNeedsLogin, canvasNeedsAuthorization, calendarPage, calendarUrl, saveCalendar, dateTime, authorizeSchoolAccount,
+    return { state, notice, canvasState, mailStatus, canvas, outlook, browserEnabled, browserPriority, priorityMailState, browserCanvasNeedsLogin, canvasNeedsAuthorization, calendarPage, calendarUrl, saveCalendar, dateTime, authorizeSchoolAccount,
       syncBrowserCourses, stopBrowserCourses: () => changePrivateConnection("browser-courses", "DELETE"),
       importBrowserCalendar: () => changePrivateConnection("browser-canvas", "POST"),
-      readFlaggedMail: () => changePrivateConnection("browser-outlook", "POST"),
+      readFlaggedMail: () => outlook.value.browserAutoPaused ? changePrivateConnection("browser-outlook", "POST") : syncOutlook({ force: true }),
+      switchToBrowser: () => changePrivateConnection("browser-outlook", "POST"),
       stopBrowserMail: () => changePrivateConnection("browser-outlook", "DELETE"),
       disconnectCalendar: () => changePrivateConnection("canvas", "DELETE"),
       disconnectCanvasOAuth: () => changePrivateConnection("canvas-oauth", "DELETE"),
@@ -116,22 +120,23 @@ export default {
         <div class="svc-copy">
           <h2>{{ $t('Outlook 重点邮件') }} <span class="pill" :class="mailStatus.tone">{{ $t(mailStatus.label) }}</span></h2>
           <p v-if="outlook.source === 'graph'">{{ $t('已连接学校邮箱，收件箱里已加旗标或设为高重要性的邮件会同步到这里。') }}</p>
-          <p v-else-if="outlook.source === 'browser'">{{ $t('当前显示从服务器 Chrome 读取的已标记邮件。保持 Outlook 的“已标记”视图打开，工作台每五分钟更新一次可见列表。') }}</p>
+          <p v-else-if="browserPriority">{{ $t(priorityMailState === 'paused' ? '重点邮件读取已停止。' : priorityMailState === 'login' ? 'Outlook 会话需要验证。请在服务器 Chrome 中登录，再刷新邮件。' : '打开重点邮件会使用邮件轻读的 Outlook 会话读取旗标和高重要性邮件。') }}</p>
           <p v-else-if="outlook.source === 'device'">{{ $t('当前显示 Mac 同步的重点邮件。') }}</p>
           <p v-else-if="outlook.graphEnabled">{{ $t('在微软页面授权后，即可查看收件箱里已加旗标或设为高重要性的邮件。') }}</p>
           <p v-else-if="state.integration.reachable && !browserEnabled">{{ $t('此工作台尚未启用邮箱同步。你可以在 Outlook 中查看重点邮件。') }}</p>
-          <p v-if="browserEnabled && outlook.source !== 'graph' && outlook.source !== 'browser'">{{ $t('在服务器 Chrome 里打开 Outlook，手动筛选“已标记”邮件。保留这个视图，回到这里读取列表中可见的邮件。') }}</p>
-          <p v-if="outlook.needsLogin" class="svc-error">{{ $t('Microsoft 授权已到期，请重新授权学校邮箱。') }}</p>
-          <p class="svc-stats">{{ $t('{0} 封重点邮件', state.mails.length) }}<span v-if="state.mailSync.lastSync"> {{ $t('· {0} 同步', dateTime(state.mailSync.lastSync)) }}</span></p>
+          <p v-if="!browserPriority && outlook.needsLogin" class="svc-error">{{ $t('Microsoft 授权已到期，请重新授权学校邮箱。') }}</p>
+          <p v-if="!browserPriority || state.mailSync.lastSync" class="svc-stats">{{ $t('{0} 封重点邮件', state.mails.length) }}<span v-if="state.mailSync.lastSync"> {{ $t('· {0} 同步', dateTime(state.mailSync.lastSync)) }}</span></p>
           <p v-if="state.mailSync.error" class="svc-error" role="alert">{{ notice(state.mailSync.error) }}</p>
           <p v-for="warning in state.mailSync.warnings" :key="warning" class="svc-error">{{ notice(warning) }}</p>
         </div>
         <div class="svc-actions">
           <a v-if="state.integration.reachable && !outlook.graphEnabled && !outlook.configured && !browserEnabled" class="btn ghost" href="https://outlook.office.com/mail/" target="_blank" rel="noopener noreferrer">{{ $t('打开 Outlook') }} <Icon name="external" :size="16" /></a>
-          <button v-if="browserEnabled && outlook.source !== 'graph'" class="btn ghost" type="button" :disabled="state.mailSync.busy || !!state.mailSync.connecting" @click="readFlaggedMail()">{{ $t(state.mailSync.connecting === 'browser' ? '正在处理…' : '读取已标记邮件') }}</button>
-          <button v-if="outlook.graphEnabled" class="btn primary" type="button" :disabled="!!state.mailSync.connecting" @click="authorizeSchoolAccount('outlook')">{{ $t(state.mailSync.connecting ? '正在连接…' : (outlook.source === 'graph' || outlook.needsLogin) ? '重新授权' : '授权学校邮箱') }}</button>
+          <a v-if="browserPriority && priorityMailState === 'login'" class="btn primary" href="/api/browser/ticket" target="_blank" rel="noopener noreferrer">{{ $t('打开服务器 Chrome 验证') }} <Icon name="external" :size="16"/></a>
+          <button v-if="browserPriority" class="btn ghost" type="button" :disabled="!browserEnabled || state.mailSync.busy || !!state.mailSync.connecting" @click="readFlaggedMail()">{{ $t(state.mailSync.connecting === 'browser' ? '正在处理…' : outlook.browserAutoPaused ? '恢复读取重点邮件' : '刷新邮件') }}</button>
+          <button v-else-if="browserEnabled && outlook.source === 'device'" class="btn ghost" type="button" :disabled="state.mailSync.busy || !!state.mailSync.connecting" @click="switchToBrowser">{{ $t('改用服务器 Outlook') }}</button>
+          <button v-if="outlook.graphEnabled" class="btn" :class="browserPriority ? 'ghost' : 'primary'" type="button" :disabled="!!state.mailSync.connecting" @click="authorizeSchoolAccount('outlook')">{{ $t(state.mailSync.connecting ? '正在连接…' : outlook.source === 'graph' ? '重新授权' : browserPriority ? '改用 Microsoft Graph' : outlook.needsLogin ? '重新授权' : '授权学校邮箱') }}</button>
           <button v-if="outlook.configured && outlook.source !== 'browser'" class="btn ghost" type="button" :disabled="state.mailSync.busy || !!state.mailSync.connecting" @click="syncOutlook({ force: true })">{{ $t('刷新') }}</button>
-          <button v-if="browserEnabled && outlook.source === 'browser'" class="btn danger" type="button" :disabled="state.mailSync.busy || !!state.mailSync.connecting" @click="stopBrowserMail()">{{ $t('停止读取并移除导入的邮件') }}</button>
+          <button v-if="browserEnabled && browserPriority && !outlook.browserAutoPaused" class="btn danger" type="button" :disabled="state.mailSync.busy || !!state.mailSync.connecting" @click="stopBrowserMail()">{{ $t('停止读取并清除重点邮件缓存') }}</button>
           <button v-if="outlook.source === 'graph'" class="btn danger" type="button" :disabled="!!state.mailSync.connecting" @click="disconnectGraph()">{{ $t('断开邮箱') }}</button>
         </div>
       </article>
