@@ -13,7 +13,9 @@ PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365.
 
 两个项目的数据彼此独立。学生版无需连接本仓库部署的服务。iPhone 用户目前需要在 Mac 上用 Xcode 签名安装学生版，也可以用 Safari 访问自己部署的工作台。
 
-[下载学生版 1.4.0 预发布包](https://github.com/clpBlog/PolyFlow-Apps/releases/tag/v1.4.0)。学生版目前适配理大 Canvas，iPhone 尚未真机验证。
+[下载学生版 1.5.0 预发布包](https://github.com/clpBlog/PolyFlow-Apps/releases/tag/v1.5.0)，可离线体验「红磡漫游」，也可在本机管理助手的学习记忆。学生版目前适配理大 Canvas。iPhone 提供 Xcode 工程，尚未真机验证。
+
+**Android 请保留旧版。** 新测试包以 PolyFlow Preview 独立安装，旧版数据不会自动迁移。请先[备份重要记录](https://github.com/clpBlog/PolyFlow-Apps/blob/v1.5.0/docs/start-here.md#卸载或换机前怎么备份)。
 
 **懂代码、愿意维护服务器的同学，建议优先使用本仓库的私服版。** 两端可访问同一份工作台，请定期备份服务器并检查能否恢复。
 
