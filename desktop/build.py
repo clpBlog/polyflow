@@ -109,7 +109,7 @@ def install_pdfjs(archive, dest):
                         shutil.copyfileobj(src, out)
 
 
-def install_app(root, resources, version, pdfjs):
+def install_app(root, resources, version, pdfjs, school="polyu"):
     (resources / "default_app.asar").unlink()
     app = resources / "app"
     app.mkdir()
@@ -117,15 +117,21 @@ def install_app(root, resources, version, pdfjs):
         dst = app / src.relative_to(root)
         dst.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(src, dst)
+    if school == "cityu":
+        config = {"id": "cityu", "name": "CityUHK", "canvasOrigin": "https://canvas.cityu.edu.hk",
+                  "tenantOrigin": "https://canvas.cityu.edu.hk", "loginOrigins": ["https://auth.cityu.edu.hk"],
+                  "manualOnly": True}
+        (app / "desktop/school-config.mjs").write_text(
+            "export const schoolConfig = Object.freeze(" + json.dumps(config) + ");\n", encoding="utf-8")
     if pdfjs is not None:
         install_pdfjs(pdfjs, app / "web/vendor/pdfjs")
-    manifest = {"name": "polyflow", "productName": "PolyFlow", "version": version,
+    manifest = {"name": "polyflow-cityu" if school == "cityu" else "polyflow", "productName": "PolyFlow CityU" if school == "cityu" else "PolyFlow", "version": version,
                 "type": "module", "main": "desktop/main.mjs"}
     (app / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def mac_bundle(bundle, version, identifier):
-    name = bundle.stem.replace("Electron", "PolyFlow", 1)
+def mac_bundle(bundle, version, identifier, product="PolyFlow"):
+    name = bundle.stem.replace("Electron", product, 1)
     contents = bundle / "Contents"
     (contents / "MacOS" / bundle.stem).rename(contents / "MacOS" / name)
     plist = contents / "Info.plist"
@@ -133,7 +139,7 @@ def mac_bundle(bundle, version, identifier):
     info.update(CFBundleIdentifier=identifier, CFBundleExecutable=name,
                 CFBundleDisplayName=name, CFBundleName=name,
                 CFBundleVersion=version, CFBundleShortVersionString=version)
-    if name == "PolyFlow":
+    if name == product:
         info["LSApplicationCategoryType"] = "public.app-category.education"
         info.pop("ElectronAsarIntegrity", None)
         info.pop("NSAppTransportSecurity", None)
@@ -141,16 +147,17 @@ def mac_bundle(bundle, version, identifier):
     return bundle.rename(bundle.with_name(name + ".app"))
 
 
-def mac_app(root, stage, version, pdfjs):
-    identifier = "io.github.clpblog.polyflow"
-    bundle = mac_bundle(stage / "Electron.app", version, identifier)
+def mac_app(root, stage, version, pdfjs, school="polyu"):
+    identifier = "io.github.clpblog.polyflow" + (".cityu" if school == "cityu" else "")
+    product = "PolyFlow CityU" if school == "cityu" else "PolyFlow"
+    bundle = mac_bundle(stage / "Electron.app", version, identifier, product)
     frameworks = bundle / "Contents" / "Frameworks"
     for helper in sorted(frameworks.glob("Electron Helper*.app")):
         role = re.search(r"\((\w+)\)", helper.name)
         suffix = "." + role[1].lower() if role else ""
-        mac_bundle(helper, version, identifier + ".helper" + suffix)
+        mac_bundle(helper, version, identifier + ".helper" + suffix, product)
     resources = bundle / "Contents" / "Resources"
-    install_app(root, resources, version, pdfjs)
+    install_app(root, resources, version, pdfjs, school)
     (stage / "LICENSE").rename(resources / "LICENSE.electron")
     (stage / "LICENSES.chromium.html").rename(resources / "LICENSES.chromium.html")
     # ICNS accepts a PNG payload for the 512 x 512 ic09 representation.
@@ -174,7 +181,7 @@ def mac_image(bundle, destination):
     with TemporaryDirectory(dir=destination.parent) as tmp:
         stage = Path(tmp) / "image"
         stage.mkdir()
-        subprocess.run(["/usr/bin/ditto", bundle, stage / "PolyFlow.app"], check=True)
+        subprocess.run(["/usr/bin/ditto", bundle, stage / bundle.name], check=True)
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
         result = Path(tmp) / "PolyFlow.dmg"
         subprocess.run(["/usr/bin/hdiutil", "create", "-quiet", "-format", "UDZO",
@@ -186,14 +193,17 @@ def mac_image(bundle, destination):
     print(destination, flush=True)
 
 
-def build(root, target, archive, output, pdfjs=None, dmg=False):
+def build(root, target, archive, output, pdfjs=None, dmg=False, school="polyu"):
+    if school not in ("polyu", "cityu"):
+        raise ValueError("Invalid school")
     package = json.loads((root / "package.json").read_text())
     version = package.get("desktopVersion", package["version"])
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Invalid version")
     label, expected = TARGETS[target]
     output.mkdir(parents=True, exist_ok=True)
-    destination = output / f"PolyFlow-{version}-{label}.zip"
+    product = "PolyFlow-CityU" if school == "cityu" else "PolyFlow"
+    destination = output / f"{product}-{version}-{label}.zip"
     with TemporaryDirectory(dir=output) as temporary:
         scratch = Path(temporary)
         # Verify the private copy that gets unpacked, even if it came from a shared cache.
@@ -201,12 +211,12 @@ def build(root, target, archive, output, pdfjs=None, dmg=False):
         shutil.copyfile(archive, pinned)
         if digest(pinned) != expected:
             raise ValueError(f"Incorrect Electron checksum for {archive}")
-        stage = scratch / "PolyFlow"
+        stage = scratch / product
         result = scratch / "result.zip"
         if target.startswith("darwin"):
             # Preserve framework symlinks and executable permissions.
             subprocess.run(["/usr/bin/ditto", "-x", "-k", pinned, stage], check=True)
-            bundle = mac_app(root, stage, version, pdfjs)
+            bundle = mac_app(root, stage, version, pdfjs, school)
             subprocess.run(["/usr/bin/ditto", "-c", "-k", "--norsrc", "--keepParent",
                             bundle, result], check=True)
             if dmg:
@@ -214,8 +224,8 @@ def build(root, target, archive, output, pdfjs=None, dmg=False):
         else:
             with ZipFile(pinned) as zipped:
                 zipped.extractall(stage)
-            (stage / "electron.exe").rename(stage / "PolyFlow.exe")
-            install_app(root, stage / "resources", version, pdfjs)
+            (stage / "electron.exe").rename(stage / ("PolyFlow CityU.exe" if school == "cityu" else "PolyFlow.exe"))
+            install_app(root, stage / "resources", version, pdfjs, school)
             shutil.make_archive(str(result.with_suffix("")), "zip", str(scratch), stage.name)
         checksum = digest(result)
         result.replace(destination)
@@ -230,6 +240,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--offline", action="store_true", help="Use cached runtimes only")
     parser.add_argument("--dmg", action="store_true", help="Also make macOS drag-to-install images")
+    parser.add_argument("--school", choices=("polyu", "cityu"), default="polyu", help="Build an isolated school edition")
     args = parser.parse_args()
     targets = args.target or list(TARGETS)
     if sys.platform != "darwin" and any(t.startswith("darwin") for t in targets):
@@ -237,7 +248,7 @@ def main():
     pdfjs = cached_download(args.cache.resolve(), PDFJS, PDFJS_URL, PDFJS_SHA256, args.offline)
     for target in targets:
         archive = runtime(args.cache.resolve(), target, args.offline)
-        build(ROOT, target, archive, args.output.resolve(), pdfjs, args.dmg)
+        build(ROOT, target, archive, args.output.resolve(), pdfjs, args.dmg, args.school)
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ const desktop = desktopContext;
 if (!desktop) loadLocalEnv();
 const appEnv = desktop ? {
   POLYFLOW_PRIVATE_SERVER: "1", POLYFLOW_PUBLIC_ORIGIN: desktop.origin,
-  POLYFLOW_OWNER_PASSWORD: desktop.password, APP_INSTITUTION: "PolyU",
+  POLYFLOW_OWNER_PASSWORD: desktop.password, APP_INSTITUTION: desktop.institution || "PolyU",
   CANVAS_BASE_URL: desktop.canvasOrigin, DEEPSEEK_API_KEY: desktop.aiKey
 } : process.env;
 

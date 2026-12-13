@@ -2,6 +2,7 @@ import { ApiError } from "../server/http.mjs";
 
 import { createHash } from "node:crypto";
 import { canvasOrigin, tenantOrigin, fetchMaterial } from "./material-fetch.mjs";
+import { schoolConfig } from "./school-config.mjs";
 export { canvasOrigin };
 
 const canvasSites = new Set([canvasOrigin, tenantOrigin]);
@@ -18,7 +19,8 @@ export function schoolPage(raw) {
   try {
     const url = new URL(raw);
     return url.protocol === "https:" && !url.port && !url.username && !url.password &&
-      (canvasSites.has(url.origin) || url.hostname.endsWith(".polyu.edu.hk") || signInSites.has(url.origin));
+      (canvasSites.has(url.origin) || schoolConfig.loginOrigins.includes(url.origin) ||
+        (schoolConfig.id === "polyu" && url.hostname.endsWith(".polyu.edu.hk")) || signInSites.has(url.origin));
   } catch { return false; }
 }
 

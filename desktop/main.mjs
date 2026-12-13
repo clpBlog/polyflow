@@ -10,13 +10,14 @@ import { canvasMemory } from "./canvas-memory.mjs";
 import { createOutlookWindow } from "./outlook-window.mjs";
 import { createOutlookReader } from "./outlook-reader.mjs";
 import { vault } from "./vault.mjs";
+import { schoolConfig } from "./school-config.mjs";
 
 // Optional public Microsoft Entra desktop application ID. Never ship a secret.
 const outlookClientId = "";
 const icon = fileURLToPath(new URL("../web/assets/icon-512.png", import.meta.url));
 const isolated = { nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false };
 let main;
-app.setName("PolyFlow");
+app.setName(schoolConfig.id === "cityu" ? "PolyFlow CityU" : "PolyFlow");
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: "polyflow", privileges: {
   standard: true, secure: true, supportFetchAPI: true, corsEnabled: true
@@ -60,11 +61,11 @@ async function start() {
   const mail = createOutlookWindow({ getMain: () => main, session: outlook, isolated });
   const memory = canvasMemory(app.getPath("userData"), safeStorage);
   const canvas = canvasConnector({
-    school, createView: () => createLoginView(main, school, toolbar, card, isolated, memory)
+    school, createView: () => createLoginView(main, school, toolbar, card, isolated, memory, schoolConfig.manualOnly)
   });
   // Only the workspace partition serves the workbench and its APIs.
   local.protocol.handle("polyflow", await workspaceProtocol({
-    dataRoot, version: app.getVersion(), ...keys, aiKey, ...canvas, fetchGrades,
+    dataRoot, version: app.getVersion(), institution: schoolConfig.name, ...keys, aiKey, ...canvas, fetchGrades,
     credentialsStatus: memory.status, forgetCredentials: memory.forget,
     mail: { request: createOutlookReader(mail), connect: mail.connect, isSignedIn: mail.isSignedIn,
       show: mail.show, disconnect: mail.disconnect },

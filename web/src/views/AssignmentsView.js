@@ -81,7 +81,7 @@ export default {
     const needsAuth = computed(() => browserCanvasNeedsLogin.value && !state.integration.canvas.oauthConnected);
     const syncText = computed(() => {
       if (syncing.value) return "正在同步课程作业…";
-      if (needsAuth.value) return state.canvasSync.lastSync ? "学校要求重新登录，当前显示上次同步的作业。" : desktop ? "请在连接与设置中登录理大 Canvas。" : "请在服务器 Chrome 完成学校登录。";
+      if (needsAuth.value) return state.canvasSync.lastSync ? "学校要求重新登录，当前显示上次同步的作业。" : desktop ? "请在连接与设置中登录学校 Canvas。" : "请在服务器 Chrome 完成学校登录。";
       if (state.canvasSync.error || state.canvasSync.warning) return state.canvasSync.error || state.canvasSync.warning;
       if (!isLive.value) return privateServer ? "连接学校 Canvas 后，可在这里查看各课程的截止时间。" : "演示工作台 · 连接 Canvas 即可查看自己的作业。";
       if (state.canvasSync.lastSync) {

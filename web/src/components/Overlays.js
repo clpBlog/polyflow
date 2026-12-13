@@ -123,7 +123,7 @@ const SearchPalette = {
         id: "act-sync",
         actionIcon: "refresh",
         title: "立即全量同步课程、作业与最新出分",
-        meta: desktop ? "从理大 Canvas 更新课程与成绩" : "通过服务端 Python 直连刷新工作台与成绩单",
+        meta: desktop ? "从学校 Canvas 更新课程与成绩" : "通过服务端 Python 直连刷新工作台与成绩单",
         keywords: "sync refresh python 同步 刷新 成绩 出分",
         run: async () => { close(); await Promise.allSettled([refreshWorkspace(), (!desktop || state.integration.canvas.source === "browser") && syncGradesFromCanvas({ silent: false })]); }
       },

@@ -1,10 +1,11 @@
 import { ApiError } from "../server/http.mjs";
 import { MAX_MATERIAL_BYTES, materialBrowserMessages } from "../server/browser-canvas-material.mjs";
+import { schoolConfig } from "./school-config.mjs";
 
-export const canvasOrigin = "https://canvas.polyu.edu.hk";
-export const tenantOrigin = "https://canvas-polyu.instructure.com";
+export const canvasOrigin = schoolConfig.canvasOrigin;
+export const tenantOrigin = schoolConfig.tenantOrigin;
 const isCanvas = origin => origin === canvasOrigin || origin === tenantOrigin;
-const login = () => new ApiError(401, "CANVAS_BROWSER_LOGIN_REQUIRED", "请在 PolyFlow 中重新登录理大 Canvas 后再打开资料。");
+const login = () => new ApiError(401, "CANVAS_BROWSER_LOGIN_REQUIRED", "请在 PolyFlow 中重新登录学校 Canvas 后再打开资料。");
 const denied = () => new ApiError(403, "MATERIAL_NOT_ACCESSIBLE", materialBrowserMessages.MATERIAL_NOT_ACCESSIBLE);
 const unsupported = () => new ApiError(409, "MATERIAL_UNSUPPORTED_ROUTE", materialBrowserMessages.MATERIAL_UNSUPPORTED_ROUTE);
 const failed = () => new ApiError(502, "MATERIAL_DOWNLOAD_FAILED", materialBrowserMessages.MATERIAL_DOWNLOAD_FAILED);
@@ -101,7 +102,7 @@ async function download(school, endpoint, signal, info, course, source) {
   let leftCanvas = false;
   for (let hop = 0; hop <= 5; hop++) {
     const { hostname, origin, pathname } = url;
-    if (hostname === "adfs.polyu.edu.hk" || hostname === "login.microsoftonline.com" ||
+    if (schoolConfig.loginOrigins.includes(origin) || hostname === "login.microsoftonline.com" ||
         (isCanvas(origin) && /^\/(login|saml2?|oauth|auth)(\/|$)/i.test(pathname))) throw login();
     if (isCanvas(origin)) {
       const path = `/files/${info.id}/download`;

@@ -20,6 +20,7 @@ export default {
     const cs = state.canvasSync;
     const ms = state.mailSync;
     const canvas = computed(() => ig.canvas);
+    const cityu = computed(() => state.app.institution === "CityUHK");
     const connected = computed(() => ig.canvas.source === "browser");
     const canvasBusy = computed(() => !ig.reachable || !!cs.connecting || cs.busy);
     const mailBusy = mailboxBusy;
@@ -27,7 +28,9 @@ export default {
     const showingForm = ref(false);
     const inlineLogin = desktop && document.documentElement.dataset.inlineLogin === "true";
     let prompted = false;
-    const loginText = computed(() => cs.connecting === "login"
+    const loginText = computed(() => cityu.value ? (cs.connecting === "login"
+      ? t("正在连接城大 Canvas…", "Connecting to CityUHK Canvas…")
+      : t("登录城大 Canvas", "Sign in to CityUHK Canvas")) : cs.connecting === "login"
       ? t("正在连接理大 Canvas…", "Connecting to PolyU Canvas…")
       : connected.value || browserCanvasNeedsLogin.value
         ? t("重新登录理大 Canvas", "Sign in to PolyU Canvas again")
@@ -118,7 +121,7 @@ export default {
         savingKey.value = false;
       }
     }
-    return { state, ig, cs, ms, canvas, connected, canvasBusy, mailBusy, browserCanvasNeedsLogin, loginText, privacy, sessionInfo,
+    return { state, ig, cs, ms, canvas, cityu, connected, canvasBusy, mailBusy, browserCanvasNeedsLogin, loginText, privacy, sessionInfo,
       t, message, dateTime, canvasNotice, connect, go, schoolForm, showingForm, feed, saveCalendar, key, savingKey, updateKey, aiError,
       desktopOutlook, outlookNeedsLogin, forgetCredentials, loadStatus, syncCanvas, syncOutlook, changePrivateConnection, testDeepSeek };
   },
@@ -134,16 +137,17 @@ export default {
             </div>
           </header>
           <h1 id="desktop-start">{{ t('连接你的课程', 'Connect your courses') }}</h1>
-          <p>{{ t('在「理大 Canvas」卡片中，你可以让 PolyFlow 在本机代填，也可以直接使用学校页面。验证成功后，课程和作业会自动同步。', 'In the PolyU Canvas card, let PolyFlow fill in the school form on this computer or sign in on the school page yourself. Courses and assignments sync after verification.') }}</p>
+          <p v-if="cityu">{{ t('请在学校页面自行登录并完成验证。验证成功后，课程和作业会自动同步。', 'Sign in on the school page and complete verification. Courses and assignments sync after verification.') }}</p>
+          <p v-else>{{ t('在「理大 Canvas」卡片中，你可以让 PolyFlow 在本机代填，也可以直接使用学校页面。验证成功后，课程和作业会自动同步。', 'In the PolyU Canvas card, let PolyFlow fill in the school form on this computer or sign in on the school page yourself. Courses and assignments sync after verification.') }}</p>
           <button class="btn primary desktop-login" type="button" :disabled="canvasBusy" @click="$emit('finish','settings')">{{ loginText }}</button>
-          <span class="desktop-domain">canvas.polyu.edu.hk · PolyFlow {{ state.app.version }}</span>
+          <span class="desktop-domain">{{ cityu ? 'canvas.cityu.edu.hk' : 'canvas.polyu.edu.hk' }} · PolyFlow {{ state.app.version }}</span>
           <p v-if="!ig.loading && !ig.reachable" class="notice" role="alert">{{ $t('无法读取本机工作台，请重试或重新打开 PolyFlow。') }} <button type="button" class="link" @click="loadStatus()">{{ $t('重试') }}</button></p>
           <p v-else-if="canvasNotice" class="notice" role="alert">{{ canvasNotice }}</p>
           <div class="desktop-options">
             <button type="button" class="link" :disabled="!!cs.connecting" @click="$emit('finish','home')">{{ t('暂不连接', 'Skip for now') }}</button>
             <button type="button" class="link" :disabled="!!cs.connecting" @click="$emit('finish','settings')">{{ $t('连接与设置') }}</button>
           </div>
-          <footer><Icon name="lock" :size="15"/><span>{{ t('课程保存在这台电脑上。默认不保存密码，你也可以在登录时选择记住。', 'Courses stay on this computer. Your password is saved only if you choose to remember it.') }}</span></footer>
+          <footer><Icon name="lock" :size="15"/><span>{{ cityu ? t('课程保存在这台电脑上，请在学校页面自行登录。','Courses stay on this computer. Sign in on the school page.') : t('课程保存在这台电脑上。默认不保存密码，你也可以在登录时选择记住。', 'Courses stay on this computer. Your password is saved only if you choose to remember it.') }}</span></footer>
         </div>
       </section>
     </main>
@@ -157,14 +161,15 @@ export default {
       <article class="svc">
         <span class="svc-mark canvas" aria-hidden="true">C</span>
         <div class="svc-copy">
-          <h2>{{ t('理大 Canvas','PolyU Canvas') }}
+          <h2>{{ cityu ? t('城大 Canvas','CityUHK Canvas') : t('理大 Canvas','PolyU Canvas') }}
             <span v-if="connected" class="pill" :class="browserCanvasNeedsLogin ? 'warn' : 'ok'">{{ $t(browserCanvasNeedsLogin ? '需登录验证' : '已连接') }}</span>
             <span v-else-if="canvas.calendarConnected" class="pill info">{{ t('已订阅日历','Calendar connected') }}</span>
           </h2>
-          <p v-if="showingForm">{{ t('点「登录并同步」后，PolyFlow 会在本机代填并提交一次。若登录失败或需要二次验证，请在学校页面继续。', 'Select Sign in and sync to let PolyFlow fill in and submit the form once on this computer. If sign-in fails or you need to verify your identity, continue on the school page.') }}</p>
+          <p v-if="showingForm && cityu">{{ t('请在学校页面自行输入账号、密码并完成验证。','Enter your credentials and complete verification on the school page.') }}</p>
+          <p v-else-if="showingForm">{{ t('点「登录并同步」后，PolyFlow 会在本机代填并提交一次。若登录失败或需要二次验证，请在学校页面继续。', 'Select Sign in and sync to let PolyFlow fill in and submit the form once on this computer. If sign-in fails or you need to verify your identity, continue on the school page.') }}</p>
           <p v-else>{{ t('登录后自动同步课程、作业和课件链接。', 'Courses, assignments and material links sync automatically after sign-in.') }} {{ sessionInfo }}</p>
           <div v-if="showingForm" id="polyflow-school-form" ref="schoolForm" :data-language="state.preferences.language">{{ loginText }}</div>
-          <p class="svc-stats">canvas.polyu.edu.hk · PolyFlow {{ state.app.version }} <span v-if="cs.lastSync">{{ $t('· {0} 同步', dateTime(cs.lastSync)) }}</span></p>
+          <p class="svc-stats">{{ cityu ? 'canvas.cityu.edu.hk' : 'canvas.polyu.edu.hk' }} · PolyFlow {{ state.app.version }} <span v-if="cs.lastSync">{{ $t('· {0} 同步', dateTime(cs.lastSync)) }}</span></p>
           <p v-if="canvasNotice" class="svc-error" role="alert">{{ canvasNotice }}</p>
           <p v-if="canvas.credentialsError" class="svc-error" role="alert">{{ message(canvas.credentialsError, 'Could not save or access your sign-in details. You can still sign in manually.') }}</p>
           <p v-if="canvas.credentialsMode === 'plaintext' && !showingForm" class="svc-stats">{{ t('账号密码已明文保存在本机。能读取该文件或备份的人和程序都能看到密码。','Sign-in details are saved unencrypted. Anyone or any app that can read the file or its backup can see the password.') }}</p>
@@ -178,8 +183,8 @@ export default {
           <p v-if="connected || canvas.browserConnected" class="svc-stats">{{ t('断开账号会清除登录状态、保存的账号密码和同步的课程列表。课件缓存、笔记、待办、日历订阅与算分表仍保留在本机。','Disconnecting signs you out and removes saved sign-in details and the synced course list. Cached files, notes, tasks, calendar subscriptions and grades stay on this computer.') }}</p>
           <details class="calendar-option" @toggle="!$event.target.open && (feed = '')">
             <summary>{{ $t(canvas.calendarConnected ? '管理日历订阅' : '订阅 Canvas 日历') }}</summary>
-            <p>{{ t('在理大 Canvas 日历里点 Calendar Feed，复制私人订阅链接。订阅只提供截止日期和课程活动，请勿分享链接。','In the PolyU Canvas calendar, select Calendar Feed and copy the private link. The feed contains deadlines and events only. Keep the link private.') }}</p>
-            <a href="https://canvas.polyu.edu.hk/calendar" target="_blank" rel="noopener noreferrer" class="link">{{ $t('打开 Canvas 日历') }}</a>
+            <p>{{ t('在学校 Canvas 日历里点 Calendar Feed，复制私人订阅链接。订阅只提供截止日期和课程活动，请勿分享链接。','In your Canvas calendar, select Calendar Feed and copy the private link. The feed contains deadlines and events only. Keep the link private.') }}</p>
+            <a :href="cityu ? 'https://canvas.cityu.edu.hk/calendar' : 'https://canvas.polyu.edu.hk/calendar'" target="_blank" rel="noopener noreferrer" class="link">{{ $t('打开 Canvas 日历') }}</a>
             <form class="private-calendar" @submit.prevent="saveCalendar()">
               <label class="field"><span>{{ $t('私人日历订阅链接') }}</span>
                 <input type="password" required autocomplete="off" spellcheck="false" v-model="feed" />

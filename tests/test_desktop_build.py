@@ -2,6 +2,7 @@
 import io
 from fnmatch import fnmatchcase
 import json
+import plistlib
 import tarfile
 from pathlib import Path
 import tempfile
@@ -71,6 +72,37 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             build.build(self.root, "win32-x64", self.make("bad.zip"), output)
         self.assertEqual(list(output.iterdir()), [])
+
+    def test_cityu_build_has_separate_identity_and_manual_login(self):
+        self.make("desktop/school-config.mjs", "export const schoolConfig = {};\n")
+        archive = self.root / "runtime.zip"
+        with ZipFile(archive, "w") as zipped:
+            zipped.writestr("electron.exe", b"EXE")
+            zipped.writestr("resources/default_app.asar", b"DEMO")
+        output = self.root / "out"
+        with patch.dict(build.TARGETS, {"win32-x64": ("Windows-x64", build.digest(archive))}):
+            build.build(self.root, "win32-x64", archive, output, school="cityu")
+        package = output / "PolyFlow-CityU-1.0.0-Windows-x64.zip"
+        with ZipFile(package) as zipped:
+            prefix = "PolyFlow-CityU/resources/app/"
+            config = zipped.read(prefix + "desktop/school-config.mjs").decode()
+            self.assertIn('"canvasOrigin": "https://canvas.cityu.edu.hk"', config)
+            self.assertIn('"loginOrigins": ["https://auth.cityu.edu.hk"]', config)
+            self.assertIn('"manualOnly": true', config)
+            self.assertEqual(json.loads(zipped.read(prefix + "package.json"))["name"], "polyflow-cityu")
+            self.assertIn("PolyFlow-CityU/PolyFlow CityU.exe", zipped.namelist())
+
+    def test_cityu_mac_helpers_match_main_application_name(self):
+        for name in ("Electron", "Electron Helper", "Electron Helper (Renderer)"):
+            bundle = self.root / (name + ".app")
+            contents = bundle / "Contents"
+            (contents / "MacOS").mkdir(parents=True)
+            (contents / "MacOS" / name).write_text("fixture")
+            (contents / "Info.plist").write_bytes(plistlib.dumps({}))
+            result = build.mac_bundle(bundle, "1.0.0", "test.id", "PolyFlow CityU")
+            expected = name.replace("Electron", "PolyFlow CityU", 1)
+            self.assertEqual(result.name, expected + ".app")
+            self.assertTrue((result / "Contents/MacOS" / expected).exists())
 
     def test_reader_assets_are_pinned_and_allowlisted(self):
         archive, output = self.root / "pdf.tgz", self.root / "reader"

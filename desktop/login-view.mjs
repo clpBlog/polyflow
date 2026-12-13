@@ -50,7 +50,7 @@ export function installLoginBar(toolbar, card) {
   card.webRequest.onBeforeRequest((details, done) => done({ cancel: !details.url.startsWith(cardUrl) }));
 }
 
-export function createLoginView(main, school, toolbar, cardSession, isolated, memory) {
+export function createLoginView(main, school, toolbar, cardSession, isolated, memory, manualOnly = false) {
   const view = (ses, script) => new WebContentsView({ webPreferences: {
     ...(script && { preload: fileURLToPath(new URL(script, import.meta.url)) }),
     ...isolated, session: ses, devTools: false, disableHtmlFullscreenWindowResize: true
@@ -236,6 +236,7 @@ export function createLoginView(main, school, toolbar, cardSession, isolated, me
   frame.addChildView(entry);
   main.contentView.addChildView(frame);
   workbench.send("school-slot", id);
+  if (manualOnly) showManual();
   return Object.assign(panel, {
     webContents: page, close,
     setOrigin(origin) {
@@ -245,7 +246,7 @@ export function createLoginView(main, school, toolbar, cardSession, isolated, me
     async loadURL(url) {
       const en = await workbench.executeJavaScript('document.getElementById("polyflow-school-form")?.dataset.language === "en"');
       if (closed) return;
-      await Promise.all([bar.loadURL(barUrl), card.loadURL(cardUrl + (en ? "en" : "zh"))]);
+      await Promise.all([bar.loadURL(barUrl), ...(!manual ? [card.loadURL(cardUrl + (en ? "en" : "zh"))] : [])]);
       if (!closed) await page.loadURL(url);
     }
   });
