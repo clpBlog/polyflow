@@ -28,7 +28,7 @@ PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365.
 
 [直接试玩 3D 校园](https://qinggangbao.com/campus/) · [游戏源码和发布方法](campus-game/README.md) · [校园影集](showcase-site/README.md)
 
-点「漫步」进入草坪，再点「点击开始」就能自由行走。也可以从「航行」步行登机，飞到唯港荟，或用无人机拍摄校园。游戏可以独立运行，无需登录或配置 AI 服务。
+点「漫步」进入草坪，再点「点击开始」就能自由行走。从「航行」登上 HH-01 直升机，可以选择「观光起飞」前往唯港荟，或选择「手动驾驶」自由飞行。点「看仪表」可查看实时航向、速度和高度。还可以用无人机拍摄校园。游戏可以独立运行，无需登录或配置 AI 服务。
 
 要在本机试玩，请在仓库根目录运行 `python3 tools/campus_game.py`，然后用支持 WebGL 的浏览器打开 <http://127.0.0.1:4191/>。私服版可以[在工作台内添加游戏入口](deploy/systemd/README.md#私人工作台中的红磡漫游)。
 

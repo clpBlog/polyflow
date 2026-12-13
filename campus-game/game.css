@@ -413,7 +413,7 @@ button, select, input, a, label { -webkit-tap-highlight-color: transparent; }
 }
 #air-board[data-state="near"] { background: #cb3712; font-size: 16px; padding: 0 20px; letter-spacing: .12em; }
 #game:has(#air-board:not([hidden]):is([data-state="near"],[data-state="moving"])) .campus-drone-help { visibility: hidden; }
-#air-hud { position: absolute; inset: 0; z-index: 8; pointer-events: none; color: #fff; }
+#air-hud { position: absolute; inset: 0; z-index: 8; pointer-events: none; color: #fff; container-type: inline-size; }
 .air-controls, .air-status { position: absolute; left: var(--left); display: flex; align-items: center; gap: 8px; }
 .air-controls { top: var(--top); }
 .air-status { bottom: var(--bottom); right: var(--right); isolation: isolate; }
@@ -437,6 +437,83 @@ button, select, input, a, label { -webkit-tap-highlight-color: transparent; }
   #air-hud button { padding: 0 9px; font-size: 13px; }
   .air-status:has(#air-return:not([hidden])) #air-reset { display: none; }
 }
+
+/* The sight-seeing and pilot routes share the same boarding and camera controls. */
+.air-views { display: flex; align-items: center; gap: inherit; margin-left: auto; }
+#air-hud button { white-space: nowrap; }
+#air-hud #air-panel[aria-pressed="true"] { color: #222f36; background: #fff4da; }
+#air-hud .air-views:not(:has(button:not([hidden]))) { display: none; }
+#air-hud.is-pilot .air-status { display: contents; }
+#air-hud.is-pilot .air-status::before { display: none; }
+#air-hud.is-pilot .air-readout {
+  position: absolute; top: var(--top); left: 50%; transform: translateX(-50%);
+  background: rgb(10 24 34 / .8); border: 1px solid #bed3da61; border-radius: 12px;
+  padding: 8px 17px; text-align: center; white-space: nowrap; line-height: 1.45;
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+}
+#air-hud.is-pilot .air-views {
+  position: absolute; bottom: var(--bottom); left: 50%; transform: translateX(-50%); gap: 6px;
+}
+#air-speed { margin-left: 10px; color: #aeefe9; }
+#air-hud.is-pilot #air-route { font-size: 12px; color: #d7e5eb; letter-spacing: .04em; }
+#air-hud.is-pilot #air-route.limit { color: #ffca78; }
+#air-hud.is-pilot #air-progress { margin: 4px 0; }
+#air-hud .pilot-hint { position: absolute; bottom: calc(var(--bottom) + 52px); margin: 0;
+  left: 50%; transform: translateX(-50%); padding: 5px 10px; background: rgb(12 25 36 / .76);
+  white-space: nowrap; border-radius: 8px; font-size: 12px; font-weight: 500; }
+.pilot-stick {
+  position: absolute; bottom: var(--bottom); width: var(--stick); height: var(--stick);
+  background: radial-gradient(circle,#0c1a25b3 0 32%,#18293880 33% 68%,#f8eed036 69%);
+  border: 1px solid #fffa; border-radius: 50%; pointer-events: auto; touch-action: none; cursor: grab;
+  box-shadow: 0 3px 15px #10223335, inset 0 0 0 4px #ffffff12;
+}
+.pilot-stick[data-pilot="move"] { left:var(--left); }
+.pilot-stick[data-pilot="turn"] { right:var(--right); }
+.pilot-stick span {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 6px);
+  border: 1px solid #fffa; padding: 3px 9px; color: #fff; border-radius: 9px; background: #0b1e2bc9;
+  font-size: 12px; white-space: nowrap; pointer-events: none;
+}
+#air-hud .pilot-stick button:not(.action) {
+  position: absolute; display: grid; place-items: center; padding: 0; min-height: 0;
+  width: 39%; height: 39%; border-radius: 50%; background: transparent; border: 0;
+  backdrop-filter: none; -webkit-backdrop-filter: none; touch-action: none; cursor: inherit;
+}
+.pilot-stick svg { width: 21px; height: 21px; pointer-events: none; }
+.pilot-stick [data-dir="0"] { top: -2%; left: 30.5%; }
+.pilot-stick [data-dir="1"] { right: -2%; top: 30.5%; rotate: 90deg; }
+.pilot-stick [data-dir="2"] { bottom: -2%; left: 30.5%; rotate: 180deg; }
+.pilot-stick [data-dir="3"] { left: -2%; top: 30.5%; rotate: -90deg; }
+.pilot-stick i { position: absolute; z-index: 1; pointer-events: none; left: 50%; top: 50%;
+  width: 31%; height: 31%; border-radius: 50%; background: #fff7e9;
+  transform: translate(calc(-50% + var(--dx,0%)),calc(-50% + var(--dy,0%))); box-shadow: 0 3px 9px #07121d77; }
+.pilot-stick.active { cursor: grabbing; border-color: #bbffed; }
+.pilot-stick.active i { background: #aeffed; }
+#game[data-layout=portrait] #air-hud .air-status:has(#air-manual:not([hidden])) {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+#game[data-layout=portrait] .air-views { gap: 5px; }
+#game[data-layout=portrait] #air-hud.is-pilot .air-readout { top: calc(var(--top) + 52px); }
+@container (width < 640px) {
+  #game[data-layout=landscape] #air-hud.is-pilot .air-readout { top: calc(var(--top) + 49px); }
+  #game[data-layout=landscape] #air-hud.is-pilot:has(#air-panel[aria-pressed="true"]) .air-readout { display: none; }
+}
+#game[data-layout=portrait] #air-hud.is-pilot .air-views { bottom: var(--bottom); flex-direction: column; }
+#game[data-layout=portrait] #air-hud.is-pilot .air-views button { width: 82px; padding: 0; }
+#game[data-layout=landscape] #air-hud #air-reset { display: none; }
+#game[data-layout=landscape] #air-hud button:not([data-dir]) { font-size: 13px; padding-inline: 9px; }
+#game[data-layout=landscape] #air-hud.is-pilot .air-readout {
+  font-size: 12px; padding: 5px 10px; line-height: 1.3;
+}
+#game[data-layout=landscape] #air-hud.is-pilot .air-readout strong { font-size: 13px; }
+#game[data-layout=portrait] .pilot-hint, #game[data-layout=landscape] .pilot-hint { display: none; }
+@media (pointer:coarse) { .pilot-hint { display:none; } }
+@media (max-width:355px) {
+  #game[data-layout=portrait] #air-hud { --stick: 90px; }
+  #game[data-layout=portrait] #air-hud .air-controls { gap: 4px; }
+  #game[data-layout=portrait] #air-hud .air-controls button { padding: 0 7px; }
+}
+
 /* Landmark guide. The map stays visible around the frosted sheet. */
 #tour-backdrop {
   position: absolute; inset: 0; z-index: 19; background: rgb(22 24 30 / .24);

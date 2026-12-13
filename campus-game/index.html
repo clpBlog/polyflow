@@ -132,7 +132,7 @@
       <svg viewBox="0 0 36 24" aria-hidden="true"><path d="M3 14Q4 10 11 8H18L22 11H31L34 7H35L34 14H22L18 17H6Q2 17 3 14ZM13 8V4M1 4H26M9 17V20M16 17V20M5 20H20M11 8 9 13H4"/></svg>
       <span>走向直升机</span><small></small><kbd>F</kbd>
     </button>
-    <section id="air-hud" hidden aria-label="直升机观光">
+    <section id="air-hud" hidden aria-label="直升机">
       <div class="air-controls">
         <button type="button" id="air-exit">下机</button>
         <button type="button" id="air-sound" aria-pressed="true">音效开</button>
@@ -141,12 +141,29 @@
         <div class="air-readout">
           <strong id="air-phase" role="status">准备起飞</strong>
           <span id="air-altitude"></span>
+          <span id="air-speed" hidden></span>
           <progress id="air-progress" value="0" max="1" aria-label="航程"></progress>
           <div id="air-route">校园草坪　→　唯港荟</div>
         </div>
-        <button type="button" id="air-reset">视角归位</button>
-        <button type="button" id="air-camera">机外视角</button>
-        <button type="button" id="air-return" class="action" hidden>飞回草坪</button>
+        <div class="air-views">
+          <button type="button" id="air-reset">视角归位</button>
+          <button type="button" id="air-panel" aria-pressed="false" hidden>看仪表</button>
+          <button type="button" id="air-camera">机外视角</button>
+        </div>
+        <button type="button" id="air-return" hidden>飞回草坪</button>
+        <button type="button" id="air-manual" class="action" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5M8 12h8m-4 0v4"/></svg>
+          手动驾驶
+        </button>
+      </div>
+      <div id="pilot-input" hidden>
+        <div class="pilot-stick" data-pilot="move" role="group" aria-label="前后左右移动">
+          <span>移动</span><i></i>
+        </div>
+        <div class="pilot-stick" data-pilot="turn" role="group" aria-label="升降和转向">
+          <span>升降 · 转向</span><i></i>
+        </div>
+        <p class="pilot-hint">WASD 移动　E 升 Q 降　← → 转向</p>
       </div>
     </section>
 

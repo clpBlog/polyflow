@@ -14,7 +14,7 @@ test("the sightseeing helicopter fits its landing footprint and animates both sh
   await copyFile(new URL("../web/vendor/three.module.min.js", import.meta.url), join(vendor, "index.js"));
   await copyFile(new URL("../web/src/campus/campusHelicopterModel.js", import.meta.url), join(dir,"model.mjs"));
   const THREE = await import(pathToFileURL(join(vendor,"index.js")));
-  const { createHelicopterModel } = await import(pathToFileURL(join(dir,"model.mjs")));
+  const { createHelicopterModel, flightDisplayPoint } = await import(pathToFileURL(join(dir,"model.mjs")));
   const model = createHelicopterModel(), root = model.group;
   const main = root.getObjectByName("Main rotor"), tail = root.getObjectByName("Tail rotor");
   const bounds = new THREE.Box3().setFromObject(root, true);
@@ -52,8 +52,63 @@ test("the sightseeing helicopter fits its landing footprint and animates both sh
   for (const rotor of [main,tail]) assert.ok(rotor.getObjectByName("Blade trails").visible);
   model.update(.01, 0, .03);
   for (const rotor of [main,tail]) assert.ok(!rotor.getObjectByName("Blade trails").visible);
+  const shell = root.getObjectByName("Airframe").geometry;
+  assert.equal(root.getObjectByName("Cabin interior"),undefined,"close-up detail is lazy");
+  model.setCabin(true);
+  const cabin = root.getObjectByName("Cabin interior");
+  assert.ok(cabin.visible && shell.drawRange.count < shell.index.count,"skip the parked interior");
+  const grip = cabin.getObjectByName("Cyclic grip");
+  assert.equal(grip.material,cabin.material);
+  assert.ok((cabin.geometry.index.count+grip.geometry.index.count)/3 < 28000,"keep the cockpit and moving grip within the seated budget");
+  for (const mesh of [cabin,grip]) {
+    for (const a of Object.values(mesh.geometry.attributes)) assert.ok(a.array.every(Number.isFinite));
+    const surface = mesh.geometry.getAttribute("finish");
+    assert.equal(surface.count,mesh.geometry.getAttribute("position").count);
+    assert.equal(surface.normalized,true);
+    const hasFinish = fn => {
+      for (let i=0;i<surface.count;i++) if (fn(surface.getX(i),surface.getY(i))) return true;
+      return false;
+    };
+    assert.ok(hasFinish((rough,metal)=>rough<.4 && metal>.7),"satin metal");
+    assert.ok(hasFinish((rough,metal)=>rough>.8 && metal<.05),"moulded rubber");
+  }
+  const shader = { uniforms:{}, vertexShader:"", fragmentShader:"" };
+  cabin.material.onBeforeCompile(shader);
+  const {cabinDay,cabinGrain} = shader.uniforms;
+  let released = 0;
+  cabinGrain.value.addEventListener("dispose",()=>released++);
+  model.setCabin(true,true);
+  assert.equal(cabinDay.value,0,"night lighting even when stationary");
+  model.update(.02,1,.05,0,{night:false});
+  assert.equal(cabinDay.value,1,"overcast daylight is independent of the visible sun");
+  for (const resource of [cabin.geometry,grip.geometry,cabin.material]) resource.addEventListener("dispose", () => disposed++);
+  model.setDoor(1);
+  assert.equal(doorPath.intersectObject(root,true).length,0,"the new seat clears the open door");
+  model.setDoor(0);
+  const ray = new THREE.Raycaster();
+  for (const roll of [-.2,0,.2]) {
+    model.update(0,1,1,1,{pitch:-.14,roll});
+    root.updateMatrixWorld(true);
+    assert.equal(grip.rotation.z,roll);
+    for (const seat of [-.42,.42]) {
+      const eye = new THREE.Vector3(seat,1.813,-1.196);
+      for (const x of [-.503,-.202,.202,.503]) {
+        for (const u of [.06,.94]) for (const v of [.07,.93]) {
+          const point = new THREE.Vector3(...flightDisplayPoint(x,u,v));
+          ray.set(eye,point.clone().sub(eye).normalize());
+          ray.far = eye.distanceTo(point)-.0001;
+          assert.equal(ray.intersectObject(root,true).length,0,"the pilot's controls leave the displays in view");
+        }
+      }
+    }
+  }
+  model.setCabin(false);
+  assert.ok(!cabin.visible && shell.drawRange.count >= shell.index.count);
+  model.setCabin(true);
+  assert.equal(root.getObjectByName("Cabin interior"),cabin,"reuse the interior on camera changes");
   new THREE.Scene().add(root);
   model.dispose();
   assert.equal(root.parent, null);
-  assert.equal(disposed, draws * 2);
+  assert.equal(disposed, draws*2 + 3,"release the shared cabin material only once");
+  assert.equal(released,1,"release the cabin grain texture with its material");
 });

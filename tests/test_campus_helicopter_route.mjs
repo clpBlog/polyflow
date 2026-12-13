@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { helicopterRoute, helicopterWalkWorld } from "../web/src/campus/campusHelicopterRoute.js";
+import { helicopterRoute, helicopterWalkWorld, manualFlight } from "../web/src/campus/campusHelicopterRoute.js";
 import { indexBuildings } from "../web/src/campus/campusModel.js";
 import { vueFixture } from "./vue-fixture.mjs";
 
@@ -17,6 +17,53 @@ const scene = {
   }
 };
 const { start, end, sample, duration } = helicopterRoute(scene);
+const idle = {forward:0, right:0, lift:0, turn:0};
+const fly = (pilot, seconds, input={})=>pilot.step(seconds,{...idle,...input});
+
+test("free flight responds to independent axes, holds position, and returns from off route",()=>{
+  const pilot=manualFlight({model,index},start);
+  assert.equal(fly(pilot,1).phase,"spool");
+  const hover=fly(pilot,8);
+  assert.equal(hover.phase,"manual");
+  assert.ok(hover.y>40 && hover.y<43);
+  const west=fly(pilot,1,{forward:1});
+  assert.ok(west.x<start.x-15 && west.pitch<0 && Math.abs(west.z-start.z)<.01);
+  const turn=fly(pilot,1,{turn:1,lift:1});
+  assert.ok(turn.yaw<west.yaw-1 && turn.y>west.y+7 && turn.roll<0);
+  const right=fly(pilot,1,{right:1});
+  assert.ok(right.x>turn.x+10 && right.roll<0);
+  const a=fly(pilot,3), b=fly(pilot,1);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<.001,"release the sticks to hover");
+  pilot.returnHome();
+  let frame=b;
+  for (let i=0;i<400 && frame.phase!=="parked";i++) {
+    const prev=frame;
+    frame=fly(pilot,.1,{forward:1,lift:1});
+    assert.ok(frame.y>=pilot.floor(frame.x,frame.z)-1e-6);
+    assert.ok(Math.hypot(frame.x-prev.x,frame.y-prev.y,frame.z-prev.z)<7.3);
+  }
+  assert.equal(frame.phase,"parked");
+  for (const key of ["x","y","z","yaw","rotorSpeed"]) assert.equal(frame[key],sample(0)[key]);
+});
+
+test("assisted climb can be interrupted, with descent to the lawn and buffered roofs",()=>{
+  const pilot=manualFlight({model,index},start);
+  fly(pilot,4);
+  const interrupted=fly(pilot,.5,{lift:1});
+  assert.ok(interrupted.y<35 && interrupted.phase==="manual");
+  const stopped=fly(pilot,1.5,{forward:1});
+  assert.ok(stopped.x>start.x-9 && stopped.limit==="roof","stop before the building west of the lawn");
+  const high=fly(pilot,17,{lift:1});
+  assert.ok(high.y<=160 && high.limit==="ceiling");
+  const edge=fly(pilot,25,{forward:1});
+  assert.equal(edge.limit,"edge");
+  assert.ok(Math.hypot(edge.x-model.center[0],edge.z-model.center[1])<=model.radius*.86);
+  const home=manualFlight({model,index},start);
+  fly(home,6);
+  const landed=fly(home,10,{lift:-1});
+  assert.equal(landed.phase,"parked");
+  assert.equal(landed.y,start.y);
+});
 
 test("the parked hull, skids, boom and tail block walkers without altering the campus terrain", () => {
   const turf = scene.lawnHeight("grass");

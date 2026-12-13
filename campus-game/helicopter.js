@@ -1,13 +1,15 @@
 import * as THREE from "three";
 import { createInstruments } from "./flight-instruments.js";
+import { pilotControls } from "./pilot-controls.js";
 import { createHelicopterModel } from "./src/campus/campusHelicopterModel.js";
-import { helicopterRoute, helicopterWalkWorld } from "./src/campus/campusHelicopterRoute.js";
+import { helicopterRoute, helicopterWalkWorld, manualFlight } from "./src/campus/campusHelicopterRoute.js";
 import { droneContactShadow } from "./src/campus/campusDrone.js";
 import { clamp, smooth } from "./src/campus/campusGeometry.js";
 
 const el = id => document.getElementById(id);
 const phases = { spool: "旋翼启动", lift: "垂直起飞", cruise: "飞越红磡", approach: "接近唯港荟",
-  hover: "唯港荟上空", land: "降落草坪", parked: "已抵达草坪" };
+  hover: "唯港荟上空", land: "降落草坪", parked: "已抵达草坪", manual: "手动驾驶", return:"自动返航" };
+const limits = { roof:"前方有障碍，请上升", edge:"已到校园边界", ceiling:"已达高度上限", floor:"已到此处最低飞行高度" };
 
 // Render the same aircraft once for the route selector. Reuse the campus WebGL context
 // and immediately restore the normal camera pass, including on portrait phones.
@@ -77,6 +79,9 @@ export function createAirTour(scene, audio, hooks) {
   let elapsed = 0, returning = false, hoverSeconds = 0, sample, lastPhase, lastHeight, lastPath;
   const hud = el("air-hud"), altitude = el("air-altitude"), progress = el("air-progress");
   const action = el("air-return"), sound = el("air-sound"), reset = el("air-reset");
+  const manual = el("air-manual"), panel = el("air-panel"), speed = el("air-speed"), routeText = el("air-route");
+  const input = pilotControls(hud);
+  let pilot, closeUp = false, rightSeat = false;
   const path = el("air-path"), arc = el("air-arc"), marker = el("air-marker");
   const departure = el("air-start"), arrival = el("air-end");
 
@@ -84,14 +89,26 @@ export function createAirTour(scene, audio, hooks) {
   const button = el("air-board"), buttonText = button.querySelector("span"), metres = button.querySelector("small");
   const exit = el("air-exit"), changeCamera = el("air-camera");
   const raycaster = new THREE.Raycaster();
-  let world, instruments, mode = "ground", inside = true, fastReturn = false, prepared = false;
+  let world, instruments, mode = "ground", inside = false, fastReturn = false, prepared = false;
   let transfer = 0, readyToBoard = null, lastPrompt;
-  const aisle = new THREE.Vector3(-.48, 1.865, .15);
+  const aisle = new THREE.Vector3(-.025, 1.865, .079);
   const threshold = new THREE.Vector3(-1.95, 1.638, .24);
   const localLook = new THREE.Euler(0,0,0,"YXZ"), rotation = new THREE.Quaternion();
   const transferTime = scene.reduced ? .18 : 3.1;
 
+  function setInside(enabled) {
+    inside = enabled;
+    model.setCabin(inside,scene.night);
+    if (inside) instruments ||= createInstruments(craft);
+    if (instruments) instruments.visible = inside;
+    if (inside) instruments.update(sample,Math.max(0,sample.y-start.y));
+    panel.hidden = !inside || mode==="boarding" || mode==="leaving";
+  }
+
   function park() {
+    rightSeat = false;
+    endPilot();
+    setInside(false);
     craft.position.copy(start);
     craft.rotation.set(0,Math.PI/2,0,"YXZ");
     model.setDoor(0);
@@ -248,7 +265,10 @@ export function createAirTour(scene, audio, hooks) {
     placement(marker, v*v*a.x + 2*u*v*x + u*u*b.x, v*v*a.y + 2*u*v*y + u*u*b.y - 13);
   }
 
-  function resetLook() {
+  function resetLook(zoom = false) {
+    closeUp = zoom;
+    panel.setAttribute("aria-pressed",String(zoom));
+    panel.textContent = zoom ? "看前方" : "看仪表";
     view.yaw = view.pitch = 0;
     scene.requestRender();
   }
@@ -259,15 +279,15 @@ export function createAirTour(scene, audio, hooks) {
     sound.setAttribute("aria-pressed", String(audio.available && !audio.muted));
   }
   sound.onclick = () => { audio.toggle(); updateSound(); };
-  reset.onclick = resetLook;
+  reset.onclick = () => resetLook();
+  panel.onclick = () => resetLook(!closeUp);
   function boardAircraft() {
     button.hidden = true;
-    instruments ||= createInstruments(craft);
-    instruments.update(route.sample(0), 0);
+    sample = { ...route.sample(0), night:scene.night };
     scene.cancelCanvasGesture();
     hooks.boarding();
     mode = "boarding";
-    inside = true;
+    setInside(true);
     fastReturn = returning = false;
     transfer = elapsed = hoverSeconds = 0;
     scene.helicopterView = view;
@@ -278,7 +298,7 @@ export function createAirTour(scene, audio, hooks) {
     setPhase("boarding");
     altitude.textContent = "";
     progress.value = 0;
-    el("air-route").textContent = "校园草坪　→　唯港荟";
+    routeText.textContent = "校园草坪　→　唯港荟";
     controls.update();
     scene.canvas.focus({preventScroll:true});
   }
@@ -290,21 +310,53 @@ export function createAirTour(scene, audio, hooks) {
     const titles = { boarding:"正在登机", leaving:"正在下机", seated:"已入座" };
     el("air-phase").textContent = titles[phase] || (returning && phase === "approach" ? "接近草坪" : phases[phase]);
     changeCamera.hidden = reset.hidden = moving;
+    panel.hidden = moving || !inside;
     changeCamera.textContent = inside ? "机外视角" : "舱内视角";
     action.hidden = moving || fastReturn || (!parked && phase !== "hover");
-    action.textContent = phase === "hover" ? "飞回草坪" : phase === "parked" ? "再次起飞" : "起飞";
+    action.textContent = phase === "hover" ? "飞回草坪" : "观光起飞";
+    action.classList.toggle("action",phase==="hover");
+    manual.hidden = !parked;
     exit.hidden = moving;
-    exit.disabled = fastReturn;
-    exit.textContent = parked ? "下机" : fastReturn ? "正在返航" : "快速返航";
+    exit.disabled = fastReturn || !!pilot?.returning;
+    exit.textContent = parked ? "下机" : exit.disabled ? "正在返航" : pilot ? "自动返航" : "快速返航";
   }
 
+  function endPilot() {
+    pilot = null;
+    hud.classList.remove("is-pilot");
+    routeText.classList.remove("limit");
+    speed.hidden = true;
+    progress.hidden = false;
+    input.enable(false);
+  }
+
+  manual.onclick = () => {
+    if (mode !== "seated") return;
+    pilot = manualFlight(scene,start);
+    mode = "flight";
+    returning = fastReturn = false;
+    elapsed = 0;
+    lastHeight = null;
+    rightSeat = true;
+    setInside(true);
+    resetLook();
+    hud.classList.add("is-pilot");
+    speed.hidden = false;
+    progress.hidden = true;
+    input.enable(true);
+    view.step(0);
+    audio.unlock();
+    scene.canvas.focus({preventScroll:true});
+  };
+
   function setLeg(inbound) {
+    rightSeat = false;
     returning = inbound;
     hoverSeconds = inbound ? Math.max(0, elapsed - duration) : 0;
     elapsed = 0;
     mode = "flight";
     lastHeight = null;
-    el("air-route").textContent = inbound ? "唯港荟　→　校园草坪" : "校园草坪　→　唯港荟";
+    routeText.textContent = inbound ? "唯港荟　→　校园草坪" : "校园草坪　→　唯港荟";
     view.step(0);
     audio.unlock();
     scene.requestRender();
@@ -315,18 +367,23 @@ export function createAirTour(scene, audio, hooks) {
     else if (lastPhase === "hover") setLeg(true);
   };
   changeCamera.onclick = () => {
-    inside = !inside;
+    setInside(!inside);
     resetLook();
     changeCamera.textContent = inside ? "机外视角" : "舱内视角";
   };
   function leave() {
     if (mode === "seated") {
       mode = "leaving";
-      inside = true;
+      setInside(true);
       transfer = 1;
       resetLook();
       setPhase("leaving");
       scene.cancelCanvasGesture();
+    } else if (pilot) {
+      pilot.returnHome();
+      input.enable(false);
+      resetLook();
+      setPhase("return");
     } else if (mode === "flight" && !fastReturn) {
       fastReturn = true;
       if (lastPhase === "hover") setLeg(true);
@@ -362,18 +419,27 @@ export function createAirTour(scene, audio, hooks) {
     // Follow the door's opening before stepping across the skid. This same
     // path runs in reverse on exit, ending on the walkable side of the door.
     const climb = smooth(.23,.61,transfer), turn = smooth(.40,.72,transfer);
-    const settle = smooth(.61,1,transfer);
-    view.eye.lerpVectors(threshold,aisle,climb);
-    view.eye.z -= 1.37*settle;
-    view.eye.y += .105*Math.sin(Math.PI*climb) - .076*settle;
-    view.eye.applyQuaternion(craft.quaternion).add(craft.position);
-    camera.position.copy(view.eye);
+    const settle = smooth(.56,.94,transfer);
     const moving = mode === "boarding" || mode === "leaving";
     const yaw = moving ? 0 : view.yaw, pitch = moving ? 0 : view.pitch;
-    const down = .18*smooth(3,10,returning ? duration-elapsed : elapsed);
-    localLook.set(-.08 + pitch - down, -Math.PI/2 + turn*(Math.PI/2 + .08) - yaw, 0, "YXZ");
+    // Pass between the headrests before sliding into the left seat.
+    // When looking back, lean into that same aisle to see past the seat.
+    const angle = Math.abs(yaw);
+    view.eye.lerpVectors(threshold,aisle,climb);
+    const lean = .43 + .326*smooth(.47,1,aspect);
+    view.eye.z -= 1.275*settle - lean*smooth(2.34,3.12,angle);
+    view.eye.x += (rightSeat ? .445 : -.395)*smooth(.825,1,transfer)*(1-smooth(1.62,2.49,angle));
+    view.eye.y += .105*Math.sin(Math.PI*climb) - .052*settle;
+    view.eye.applyQuaternion(craft.quaternion).add(craft.position);
+    camera.position.copy(view.eye);
+    const down = pilot ? .16*smooth(2,24,sample.y-start.y) : .18*smooth(3,10,returning ? duration-elapsed : elapsed);
+    // A narrow phone frames the pair directly in front of the active seat.
+    const focus = aspect<.83 ? .075 : .368;
+    const look = closeUp ? (rightSeat ? focus : -focus) : (turn-1)*Math.PI/2;
+    localLook.set((closeUp ? -.646 : -.135-down) + pitch, look-yaw, 0, "YXZ");
     camera.quaternion.copy(craft.quaternion).multiply(rotation.setFromEuler(localLook));
-    lens(camera,aspect,76 + (aspect < .85 ? 17 : 4)*climb,.027);
+    const panelFov = clamp(2*Math.atan((aspect<.83 ? .32 : .74)/aspect)*180/Math.PI,37,84);
+    lens(camera,aspect,closeUp ? panelFov : 76 + (aspect < .85 ? 17 : 4)*climb,.027);
   }
 
   function lens(camera,aspect,fov,near) {
@@ -391,18 +457,35 @@ export function createAirTour(scene, audio, hooks) {
     eye: new THREE.Vector3(), yaw: 0, pitch: 0, rotorSpeed: 0,
     step(dt) {
       if (mode === "boarding" || mode === "leaving") return stepTransfer(dt);
-      if (mode !== "flight") return false;
-      elapsed += dt * (fastReturn ? 6 : 1);
-      sample = route.sample(elapsed, returning, hoverSeconds);
+      if (mode !== "flight") {
+        if (inside && sample.night!==scene.night) {
+          sample.night=scene.night;
+          model.setCabin(true,scene.night);
+          instruments.update(sample,0);
+        }
+        return false;
+      }
+      const seconds = dt * (fastReturn ? 6 : 1);
+      elapsed += seconds;
+      const prev = sample;
+      sample = pilot ? pilot.step(dt,input.axes) : route.sample(elapsed, returning, hoverSeconds);
       const { x, y, z, yaw, pitch, roll, rotorSpeed, phase } = sample;
+      sample.speed = seconds && phase!=="parked" ? Math.hypot(x-prev.x,z-prev.z)/seconds : 0;
+      sample.climb = seconds && phase!=="parked" ? (y-prev.y)/seconds : 0;
+      sample.homeDistance = Math.hypot(x-start.x,z-start.z);
+      sample.homeBearing = (Math.atan2(start.x-x,z-start.z)*180/Math.PI+360)%360;
+      sample.night = scene.night;
+      sample.returning = returning;
+      sample.time = elapsed;
       craft.position.set(x, y, z);
       craft.rotation.set(pitch, yaw, roll, "YXZ");
       view.rotorSpeed = rotorSpeed;
-      model.update(dt, rotorSpeed, elapsed, scene.currentLook?.sunSize ?? 1);
+      model.update(dt, rotorSpeed, elapsed, scene.currentLook?.sunSize ?? 1,sample);
       const above = Math.max(0, y - start.y);
-      instruments.update(sample, above);
+      const refreshReadout = instruments.update(sample, above) !== false;
       shade.visible = above < 16;
       if (shade.visible) {
+        shade.position.set(x,start.y,z);
         shade.material.opacity = 1.5 * (1 - smooth(0, 16, above));
         shade.scale.set(5 + above * .2, 1, 4.5 + above * .3);
       }
@@ -411,28 +494,53 @@ export function createAirTour(scene, audio, hooks) {
         return true;
       }
       if (phase === "parked") {
+        if (pilot) endPilot();
         mode = "seated";
         fastReturn = false;
+        elapsed = 0;
+        returning = false;
+        routeText.textContent = "校园草坪　→　唯港荟";
+      } else if (pilot && refreshReadout) {
+        if (pilot.returning && progress.hidden) {
+          progress.hidden = false;
+          input.enable(false);
+        }
+        const kmh = Math.round(sample.speed*3.6)+" km/h";
+        const hdg = (Math.round(-yaw*180/Math.PI)%360+360)%360;
+        const line = limits[sample.limit] || (phase==="spool" ? "辅助起飞 · 推动升降杆可接管" :
+          "航向 "+String(hdg).padStart(3,"0")+"°　草坪 "+Math.round(sample.homeDistance)+" m");
+        if (speed.textContent!==kmh) speed.textContent=kmh;
+        if (routeText.textContent!==line) routeText.textContent=line;
+        routeText.classList.toggle("limit",!!sample.limit);
       }
       if (phase !== lastPhase) setPhase(phase);
       const metres = Math.round(above);
-      if (metres !== lastHeight) { altitude.textContent = metres + " m"; lastHeight = metres; }
+      if (refreshReadout && metres !== lastHeight) { altitude.textContent = metres + " m"; lastHeight = metres; }
       if (progress.value !== sample.progress) progress.value = sample.progress;
       return phase !== "parked";
     },
     compose(camera, { width, height }) {
       if (inside) return composeSeat(camera,width/height);
-      const t = returning ? duration - elapsed : elapsed;
+      const t = pilot ? (sample.y-start.y)*.34 : returning ? duration - elapsed : elapsed;
       const high = smooth(3, 8, t), arrive = smooth(14, 25, t);
-      const angle = -.38 + high * 1.55 - arrive * .7 - view.yaw;
+      const angle = (pilot || rightSeat ? sample.yaw : -.38 + high * 1.55 - arrive * .7) - view.yaw;
       const aspect = width / height;
       const basePitch = .13 + high * .22 + arrive * .12;
       view.pitch = clamp(view.pitch, basePitch - 1.38, basePitch - .025);
       const elevation = basePitch - view.pitch;
       const distance = (12.2 + 5.6 * high + 2.8 * arrive) * Math.max(1, Math.min(1.36, .8 / aspect));
-      const horizontal = distance * Math.cos(elevation);
+      let horizontal = distance * Math.cos(elevation);
       target.copy(craft.position);
       target.y += 1.5 - high * .68 - arrive * 1.35;
+      if (pilot) {
+        // Keep the chase camera on the aircraft's side of nearby buildings.
+        for (let r=6; r<=horizontal; r+=.5) {
+          if (pilot.floor(target.x+r*Math.sin(angle),target.z+r*Math.cos(angle),true)>target.y+distance*Math.sin(elevation)) {
+            horizontal=r;
+            break;
+          }
+        }
+      }
       view.eye.set(horizontal * Math.sin(angle), distance * Math.sin(elevation), horizontal * Math.cos(angle)).add(target);
       camera.position.copy(view.eye);
       camera.lookAt(target);
@@ -474,6 +582,7 @@ export function createAirTour(scene, audio, hooks) {
     dispose() {
       if (scene.helicopterView === view) view.stop();
       instruments?.dispose();
+      input.dispose();
       model.dispose();
       shade.removeFromParent();
       shade.geometry.dispose();

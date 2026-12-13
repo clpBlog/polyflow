@@ -115,6 +115,7 @@ function skin(z, degrees, gap = 0) {
     (bottom + top) / 2 + ((top - bottom) / 2 + gap) * rounded(Math.cos(degrees * RAD)), z];
 }
 
+const windshieldEdge = a => -1.015 - 1.35*smoothstep(a,22,132) - .25*smoothstep(a,120,178);
 function cabin(shell, glass, metal, side) {
   const at = (z, a, gap) => skin(z, side * a, gap);
   const sliding = side < 0;
@@ -123,7 +124,7 @@ function cabin(shell, glass, metal, side) {
   const trim = sliding ? new Batch() : metal;
   const front = a => lerp(-.21,-.325,smoothstep(a,45,105));
   const rear = a => front(a) + 1.135;
-  const join = a => -1.015 - 1.35 * smoothstep(a, 22, 132) - .25 * smoothstep(a, 120, 178);
+  const join = windshieldEdge;
   const along = (count, fn) => Array.from({length:count+1}, (_,i) => fn(i / count));
   // A continuous bubble windshield, including the chin under the pilots' feet.
   // Bias the sampling towards the nose so reflections sweep around the tip.
@@ -182,9 +183,17 @@ function cabin(shell, glass, metal, side) {
       if (moving) {
         // Upholstered lining wraps under the clear glazing, including
         // both moving corners. Keep the exterior paint out of the cabin.
-        batch.patch(a===45 ? 0x413932 : 0x312b25,Math.ceil(cols/2),a===45 ? 2 : 4,(u,v)=>{
-          const angle = lerp(a===45 ? 39 : a,b,v);
+        const lip = a===45 ? b : a-.45, liningCols = Math.ceil(cols/2);
+        batch.patch(a===45 ? 0x413932 : 0x312b25,liningCols,a===45 ? 2 : 4,(u,v)=>{
+          const angle = lerp(a===45 ? 39 : lip,b,v);
           return at(lerp(left(angle),right(angle),u),angle,-.045);
+        });
+        // Close the edges of the lining at the windshield and sill. The
+        // outer paint would otherwise show through at glancing angles.
+        batch.patch(0x242428,liningCols,1,(u,v)=>at(lerp(left(lip),right(lip),u),lip,-.045+.042*v));
+        if (left===join) batch.patch(0x242428,1,5,(u,v)=>{
+          const angle = lerp(a===45 ? 39 : lip,b,v);
+          return at(join(angle),angle,-.045+.042*u);
         });
       }
     }
@@ -250,7 +259,7 @@ function cabin(shell, glass, metal, side) {
     }
   }
   door.tube(0x201e1d,.035,along(5,u=>at(lerp(-.22,.71,u),109,-.055)),5);
-  trim.tube(0x92877d,.019,[at(.36,114,-.045),at(.395,114,-.097),at(.569,114,-.097),at(.605,114,-.045)],5);
+  trim.tube(0xb0aba4,.018,[at(-.14,114,-.04),at(-.092,114,-.113),at(.1,114,-.113),at(.14,114,-.04)],10);
   seam([[.97,46],[1.29,48],[1.52,57],[1.55,83],[1.51,120]]);
   seam([[1.6,62],[1.88,66],[2.22,69],[2.58,68]],0x716358,.008,10);
   for (const [z,a] of [[-.61,110],[.59,110],[1.62,68]]) {
@@ -268,54 +277,583 @@ function cabin(shell, glass, metal, side) {
   }
 }
 
-function interior(shell,metal,side) {
-  // Recessed seats, head rests, webbing and a padded dashboard.
-  const x=side*.465;
-  for(const z of [-.74,.49]) {
-    if (side<0 && z<0) {
-      // Low forward seat on the sightseeing side leaves the passenger's
-      // view through the windscreen unobstructed.
-      shell.oval(0x211d19,x,1.136,z,.369,.302,.114);
-      shell.oval(0x44392f,x,1.383,z+.03,.267,.09,.104);
-      continue;
+// Paint, satin anodising, bare alloy, vinyl and moulded rubber share one
+// draw. Store their optical properties per vertex, even for the moving grip.
+const finish = (color, roughness, metalness) => ({color, roughness, metalness});
+const gunmetal = finish(0x373c40,.41,.56), alloy = finish(0x959a99,.33,.82);
+const machined = finish(0xbebbb0,.27,.86), rubber = finish(0x191b1c,.85,.01);
+const enamel = finish(0x772b20,.37,.12), vinyl = finish(0x282927,.62,.015);
+const keycap = finish(0x373b3b,.52,.04), charcoal = finish(0x242725,.67,.16);
+
+class CabinBatch extends Batch {
+  surfaces = [];
+  hardFaces = true;
+  disc(color,count,point,radius,depth) {
+    const center = this.positions.length/3;
+    this.point(...point(0,0,depth),color);
+    for (let i=0;i<count;i++) {
+      this.point(...point(i*TAU/count,radius,depth),color);
+      this.indices.push(center,center+1+i,center+1+(i+1)%count);
     }
-    shell.oval(0x211d19,x,1.315,z,.365,.514,.127);
-    shell.oval(0x342d27,x,1.87,z+.048,.23,.157,.119);
-    shell.rod(0x332e2a,.038,[x,1.7,z],[x,1.84,z+.04]);
-    shell.tube(0x70553d,.024,[[x+side*.166,1.68,z-.05],[x,1.48,z-.121],[x-side*.175,1.18,z-.112]]);
   }
-  shell.rod(ink,.143,[0,1.19,-2.34],[.705*side,1.19,-2.34]);
-  shell.rod(ink,.036,[x,.83,-1.57],[x,1.24,-1.72]);
-  metal.rod(steel,.021,[x,1.25,-1.72],[x,1.29,-1.58]);
-  shell.patch(0x211f1d,1,1,(u,v)=>[side*u*.83,.812,lerp(-2.65,.94,v)]);
-  // Low-glare headlining and a single open cabin. The roof covers the
-  // engine bay, with no opaque divider between the passenger and pilot.
-  shell.patch(0x36302c,5,4,(u,v)=>[side*u*.85,2.302-.056*u*u,lerp(-1.20-.20*u,.96,v)]);
-  shell.tube(0x514a44,.025,[[side*.717,2.237,-1.29],[side*.743,2.237,.83]],1);
-  shell.patch(0x2a2521,1,5,(u,v)=>[side*u*(.752+.239*Math.sin(Math.PI*v)),lerp(.78,2.32,v),.925]);
-  shell.patch(0x191a1b,1,1,(u,v)=>[side*u*.699,lerp(.809,1.315,v),-2.04-.22*v]);
-  shell.patch(0x201f1e,1,1,(u,v)=>[side*.698,lerp(.809,1.315,v),lerp(-2.49,-2.04-.22*v,u)]);
-  // Recessed flight displays and scales under the brow. Use the trim
-  // and cabin finishes so they don't pulse with the exterior beacon.
-  const screen = (x,y,w,h,color,batch=shell,depth=.017) =>
-    batch.patch(color,1,1,(u,v)=>[side*(x+u*w),y+v*h,-2.04-.435*(y+v*h-.809)+depth]);
-  for (const offset of [.07,.371]) {
-    screen(offset,1.005,.264,.202,0x383634,shell,.005);
-    screen(offset+.007,1.012,.25,.188,0x080e12,shell,.009);
-    if (offset<.2) {
-      screen(offset+.055,1.109,.154,.067,0x275377);
-      screen(offset+.055,1.045,.154,.064,0x643d23);
-      screen(offset+.043,1.107,.178,.005,0xadd6da,shell,.02);
-      for (let i=0;i<5;i++) screen(offset+.112,1.059+.023*i,.04,.004,0x96cfde,shell,.02);
-    } else {
-      for (let i=0;i<3;i++) shell.patch(0x72acb1,16,1,(u,v)=>{
-        const a=lerp(-2.25,2.25,u), r=.027+v*.006, y=1.123+r*Math.cos(a);
-        return [side*(offset+.057+.075*i+r*Math.sin(a)),y,-2.02-.435*(y-.809)];
-      });
-      for (let i=0;i<3;i++) screen(offset+.034+.075*i,1.056,.043,.01,i===1 ? 0xd59146 : 0x55999e);
+  point(x,y,z,paint) {
+    super.point(x,y,z,paint.color ?? paint);
+    this.surfaces.push(Math.round((paint.roughness ?? .74)*255),Math.round((paint.metalness ?? .04)*255));
+  }
+  mesh(name,material) {
+    const mesh = super.mesh(name,material);
+    mesh.geometry.setAttribute("finish",new THREE.Uint8BufferAttribute(this.surfaces,2,true));
+    return mesh;
+  }
+}
+
+// Round the corners in the local XY plane, with the finished face at +Z.
+function pad(batch, color, place, width, height, depth, radius, bevel = 0) {
+  const arcs = bevel && radius>.03 ? 3 : 1, count = 4*(arcs+1);
+  function ring(inset, z) {
+    const first = batch.positions.length/3;
+    for (let i=0; i<count; i++) {
+      const q = Math.floor(i/(arcs+1)), a = (q+(i%(arcs+1))/arcs)*Math.PI/2;
+      const x = (width/2-radius)*(q===1 || q===2 ? -1 : 1);
+      const y = (height/2-radius)*(q>=2 ? -1 : 1);
+      batch.point(...place(x+(radius-inset)*Math.cos(a),y+(radius-inset)*Math.sin(a),z),color);
     }
-    for (let i=0;i<6;i++) screen(offset+.022+i*.039,1.219,.021,.009,0xb6a584,metal);
+    return first;
   }
+  const back = ring(bevel,-depth/2);
+  let edge = back;
+  function extend(inset,z) {
+    const next = ring(inset,z);
+    for (let i=0; i<count; ++i) {
+      const j = (i+1)%count;
+      batch.indices.push(edge+i,edge+j,next+j,edge+i,next+j,next+i);
+    }
+    edge = next;
+  }
+  if (bevel) {
+    extend(0,-depth/2+bevel);
+    extend(0,depth/2-bevel);
+    extend(.29*bevel,depth/2-.29*bevel);
+  }
+  extend(bevel,depth/2);
+  // The flat face of a machined part ends at the chamfer. Only padded
+  // upholstery blends the side normals across its broad front surface.
+  for (const [rim,d] of [[back,-1],[edge,1]]) {
+    const first = batch.hardFaces ? ring(bevel,d*depth/2) : rim;
+    const center = batch.positions.length/3;
+    batch.point(...place(0,0,d*depth/2),color);
+    for (let i=0; i<count; i++) batch.indices.push(center,first+i,first+(i+d+count)%count);
+  }
+}
+
+const seatX = .454, frontRow = -.751, rearRow = .643;
+function seat(batch, side, z, close) {
+  const x = side*seatX, leather = finish(0x363635,.55,.02), fabric = 0x866c56, piping = 0x9f8268;
+  const back = (u,v,d) => [x+u,1.45+v,z+.14*v-d];
+  const pan = (u,v,d) => [x+u,1.069+d,z-.215+v];
+  const head = (u,v,d) => [x+u,1.928+v,z+.048-d];
+  batch.add(0x242931,new THREE.BoxGeometry(.42,.209,.405),x,.916,z-.218);
+  pad(batch,leather,pan,.604,.597,.142,.095,close ? .047 : 0);
+  pad(batch,leather,back,.588,.689,.148,.11,close ? .057 : 0);
+  for (const u of [-.086,.086]) batch.rod(close ? alloy : steel,.015,back(u,.323,0),head(u,-.058,0));
+  pad(batch,leather,head,.38,.213,.156,.074,close ? .06 : 0);
+  if (!close) return;
+
+  // A ribbed inset set between the two raised side bolsters.
+  pad(batch,fabric,(u,v,d)=>back(u,v+.023,d+.079),.386,.58,.054,.06,.022);
+  pad(batch,fabric,(u,v,d)=>pan(u,v-.064,d+.07),.412,.435,.063,.054,.027);
+  for (let i=0;i<5;i++) {
+    const v = -.181+.082*i;
+    batch.tube(0x655449,.003,[back(-.18,v+.009,.105),back(0,v,.105),back(.18,v+.009,.105)],6);
+    batch.tube(0xbba389,.0018,[back(-.18,v+.006,.106),back(0,v-.003,.106),back(.18,v+.006,.106)],6);
+  }
+  for (const s of [-1,1]) {
+    const edge = s*.228;
+    pad(batch,leather,(u,v,d)=>back(u+edge,v,d+.064),.127,.598,.121,.061,.048);
+    pad(batch,leather,(u,v,d)=>pan(u+edge,v,d+.06),.136,.494,.096,.062,.04);
+    batch.tube(piping,.0034,[back(edge,.29,.094),back(edge,.23,.126),back(edge,0,.126),back(edge,-.26,.123)],12);
+    batch.tube(piping,.0034,[pan(edge,-.236,.086),pan(edge,-.18,.109),pan(edge,.131,.109)],8);
+    // Seat runners, locking pins and metal supports meet the deck.
+    const rail = x+s*.201;
+    batch.add(alloy,new THREE.BoxGeometry(.045,.038,.575),rail,.833,z-.214);
+    batch.add(0x545962,new THREE.BoxGeometry(.035,.143,.354),rail,.921,z-.226);
+    batch.add(0x35393e,new THREE.CylinderGeometry(.013,.013,.005,8),rail,.854,z-.46);
+  }
+  // Piped headrest with a small inset matching the airframe's orange sash.
+  pad(batch,0x555250,(u,v,d)=>head(u,v,d+.073),.291,.142,.039,.05,.018);
+  for (const s of [-1,1]) batch.patch(s<0 ? orange : piping,1,1,(u,v)=>head(-.052+.09*u+.012*v,.017*s+.011*v,.094));
+  // Webbing lies over the top edge and follows the recline. Its buckle
+  // and adjuster sit on the ribbon, not on the underlying upholstery.
+  const belt = (u,v,d=0) => back(side*(.142-.298*v+u),.351-.615*v,.119+.011*Math.sin(Math.PI*v)+d);
+  batch.patch(0x272930,4,12,(u,v)=>belt(.064*(u-.5),v,.003*Math.sin(Math.PI*u)));
+  batch.patch(0x292b32,1,1,(u,v)=>back(side*(.11+.064*u),.351,.119-.176*v));
+  for (const s of [-1,1]) batch.patch(0x605f5c,1,10,(u,v)=>belt(s*(.026+.002*u),v,.002));
+  for (const v of [.235,.96]) {
+    const fit = (u,y,d)=>belt(u,v-y/.615,d+.01);
+    pad(batch,v>.5 ? 0x343235 : machined,fit,.083,.066,.023,.011,.007);
+    pad(batch,v>.5 ? 0xe44325 : ink,(u,y,d)=>fit(u,y,d+.013),.057,.032,.009,.006,.003);
+  }
+  if (z===frontRow) {
+    // Seatback pocket with an elastic lip facing the boarding aisle.
+    pad(batch,0x292d34,(u,v,d)=>back(u,v-.079,d-.078),.496,.318,.039,.034,.016);
+    batch.tube(0x756b5c,.006,[back(-.233,.058,-.092),back(0,.05,-.101),back(.233,.058,-.092)]);
+    batch.tube(0x484747,.018,[back(-.156,.194,-.055),back(-.125,.211,-.114),back(.125,.211,-.114),back(.156,.194,-.055)],12);
+  }
+}
+
+// Instrument faces follow the same inclined plane as the live glass.
+export const panelPoint = (x,y,d=0) => [x,y,-2.04-.435*(y-.809)+d];
+export const deckPoint = (x,t,h=0) => [x,.896+.024*t+h,-2.103+.838*t];
+export function flightDisplayPoint(x,u,v) {
+  return panelPoint(x+.25*(u-.5),1.012+.188*v,.035);
+}
+
+// The section of each encoder runs from the rubber seal at the panel to
+// the recessed cap. Build the knurled grip and the engraved scale around
+// the same axis, including the pitch of the instrument panel.
+function encoder(batch,x,angle) {
+  const y = .934;
+  const radial = (a,r,d) => panelPoint(x+r*Math.sin(a),y+.917*r*Math.cos(a),d);
+  const scale = (a,u,v) => radial(a+.053*(u-.5),.027+.009*v,.004);
+  batch.disc(0x181a19,28,radial,.04,.002);
+  for (let i=-6;i<=6;i++) {
+    batch.patch(i===0 ? 0xdba660 : 0xadafa6,1,1,(u,v)=>scale(.387*i,u,v*(i%3 ? .58 : 1)));
+  }
+  const ring = (color,r0,r1,d0,d1,n=20) => batch.patch(color,n,1,(u,v)=>
+    radial(TAU*u,lerp(r0,r1,v),lerp(d0,d1,v)));
+  ring(rubber,.026,.026,.003,.009);
+  ring(alloy,.026,.024,.009,.012);
+  ring(gunmetal,.024,.019,.012,.012);
+  // Real flutes catch the side window as the pilot turns to the console.
+  batch.patch(keycap,48,1,(u,v)=>radial(TAU*u,Math.round(u*48)%2 ? .0175 : .02,.012+.025*v));
+  ring(gunmetal,.02,.019,.037,.039,24);
+  ring(machined,.019,.0178,.039,.041,24);
+  batch.disc(charcoal,24,radial,.0178,.041);
+  batch.patch(0xfff1d7,1,1,(u,v)=>{
+    const length=.004+.013*v, width=.0026*(u-.5), c=Math.cos(angle), s=Math.sin(angle);
+    return panelPoint(x+length*s+width*c,y+.917*(length*c-width*s),.042);
+  });
+}
+
+// Two momentary trim hats and a thumb switch sit in a tilted grip above
+// the pivot. Keep it in cabin coordinates so its material matches the deck.
+function cyclicGrip(material) {
+  const grip = new CabinBatch();
+  const base = new THREE.Vector3(.438,.893,-1.55);
+  const at = (x,y,z) => [base.x+x,base.y+y,base.z+z];
+  const gripPath = (color,r,points,n) => grip.add(color,new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points.map(p=>vec(at(...p)))),n,r,10,false));
+  gripPath(alloy,.016,[[0,-.012,0],[0,.092,-.031],[0,.135,-.027],[0,.161,-.007]],7);
+  gripPath(rubber,.028,[[0,.124,-.03],[0,.161,-.011],[-.004,.219,.013],[-.004,.253,.016]],8);
+  for (let i=0;i<4;i++) {
+    grip.add(0x42474a,new THREE.CylinderGeometry(.029,.029,.004,12,1,true).rotateX(.36),
+      ...at(-.002,.164+.016*i,-.011+.006*i));
+  }
+  const cap = (x,y,z)=>at(x-.006,.256+y+.34*z,.01-.34*y+z);
+  pad(grip,0x282c30,cap,.11,.084,.075,.029,.019);
+  pad(grip,0x44484b,(x,y,z)=>cap(x,y,z+.034),.093,.069,.016,.017,.007);
+  for (const [x,y,r,color] of [[-.018,.011,.015,rubber],[.019,.011,.011,enamel],[.016,-.017,.009,alloy]]) {
+    for (const [radius,depth,finish] of [[r+.003,.044,ink],[r,.05,color]]) {
+      grip.add(finish,new THREE.CylinderGeometry(radius,radius,.008,12).rotateX(Math.PI/2-.328),...cap(x,y,depth));
+    }
+  }
+  for (const dir of [-1,1]) grip.patch(0x858b8d,1,1,(u,v)=>
+    cap(-.018+(u-.5)*(dir>0 ? .018 : .003),.011+(v-.5)*(dir<0 ? .018 : .003),.056));
+  const mesh=grip.mesh("Cyclic grip",material);
+  mesh.pivot=base;
+  return mesh;
+}
+
+function coaming(batch,brow) {
+  // Continue the lip under the glare shield and across the ends. A row
+  // of recessed demisting slots breaks up the broad top of the dash.
+  const lip = (u,v,d=0) => {
+    const p = brow(u,v);
+    p[1] += d;
+    return p;
+  };
+  batch.patch(0x15171b,12,1,(u,v)=>lip(u,v,-.047));
+  batch.patch(0x25272a,1,1,(u,v)=>lip(1,u,-.047*v));
+  batch.patch(0x141619,12,1,(u,v)=>lip(u,1,-.047*v));
+  const edge = Array.from({length:13},(_,i)=>brow(i/12,0));
+  batch.add(vinyl,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge.map(vec)),16,.016,8,false));
+  for (const p of edge) p[1]-=.021;
+  batch.tube(0x090a0a,.0028,edge,12);
+  batch.patch(rubber,1,1,(u,v)=>lip(.058+.365*u,.499+.368*v,.003));
+  batch.patch(0x060708,1,1,(u,v)=>lip(.063+.355*u,.52+.336*v,.004));
+  for (let i=0;i<5;i++) {
+    batch.patch(rubber,1,1,(u,v)=>lip(.067+.347*u,.545+.065*i+.025*v,.005+.008*v));
+    batch.patch(charcoal,1,1,(u,v)=>lip(.067+.347*u,.57+.065*i+.007*v,.013));
+  }
+  for (let i=0;i<4;i++) {
+    batch.patch(0x222421,1,1,(u,v)=>lip(.121+.08*i+.004*u,.529+.32*v,.013));
+  }
+}
+
+// Countersunk slotted screws. Angles vary between fasteners, not frames.
+function fastener(batch,place,angle) {
+  const point = (a,r,d) => place(Math.sin(a)*r,Math.cos(a)*r,d);
+  batch.disc(ink,10,point,.0062,0);
+  batch.patch(alloy,10,1,(u,v)=>point(u*TAU,.0053-.0013*v,.0003+.0015*v));
+  batch.disc(alloy,10,point,.004,.0018);
+  const c=Math.cos(angle),s=Math.sin(angle);
+  batch.patch(0x0a0b0c,1,1,(u,v)=>place(.007*(u-.5)*c-.0016*(v-.5)*s,.007*(u-.5)*s+.0016*(v-.5)*c,.002));
+}
+
+function flightDeck(batch, close) {
+  const graphite = close ? charcoal : 0x292e36;
+  batch.patch(graphite,1,1,(u,v)=>panelPoint((u-.5)*1.39,.809+.469*v));
+  for (const s of [-1,1]) {
+    batch.patch(0x34363b,1,1,(u,v)=>panelPoint(.695*s,.809+.469*v,-.206*u));
+    // Swept anti-glare hood wraps around the ends of the fascia.
+    const brow = (u,v) => {
+      const t = Math.max(0,(u-.5)*2);
+      return panelPoint(s*(Math.min(2*u,1)*.64+.094*Math.sin(1.42*t)),1.323-.088*(1-Math.cos(1.42*t))-.015*v*v,.092-.32*v);
+    };
+    batch.patch(close ? vinyl : 0x24262a,12,2,brow);
+    batch.patch(0x1d2126,12,1,(u,v)=>{const p=brow(u,0);p[1]-=.047*v;return p;});
+    for (const x of [s*.202,s*.503]) {
+      if (!close) {
+        batch.patch(0x152129,1,1,(u,v)=>panelPoint(x+.266*(u-.5),1.005+v*.202,.01));
+        continue;
+      }
+      // Raised metal chassis, rubber inner lip, then the display at d=.035.
+      const bezel = (u,v,d)=>panelPoint(x+u,1.106+v,.014+d);
+      pad(batch,gunmetal,bezel,.291,.237,.03,.014,.004);
+      pad(batch,rubber,(u,v,d)=>bezel(u,v,d+.014),.277,.221,.012,.012,.004);
+      for (const a of [-1,1]) {
+        for (const b of [-1,1]) {
+          const cx=x+a*.134,cy=1.106+b*.107;
+          fastener(batch,(u,v,d)=>panelPoint(cx+u,cy+v,.035+d),a*b*(x+cy));
+        }
+        batch.patch(gunmetal,1,1,(u,v)=>panelPoint(x+.254*(u-.5),1.106+a*(.094+.01*v),.036+.006*v));
+        batch.patch(gunmetal,1,1,(u,v)=>panelPoint(x+a*(.125+.009*v),1.106+.19*(u-.5),.036+.006*v));
+      }
+      // Inner windows carry the live mode annunciators. The outer ones
+      // take etched identification plates instead of a bank of lamps.
+      const inner = Math.abs(x)<.3;
+      pad(batch,inner ? rubber : gunmetal,(u,v,d)=>panelPoint(x+u,1.249+v,.009+d),.264,.035,.019,.005,.002);
+      for (const a of [-1,1]) fastener(batch,(u,v,d)=>panelPoint(x+u+a*.123,1.249+v,.019+d),x*5+a);
+      // A raised printing strip brings the legends past the bezel lip.
+      pad(batch,0x1a1c21,(u,v,d)=>panelPoint(x+u,.981+v,.016+d),.131,.021,.031,.005);
+      for (const a of [-1,1]) encoder(batch,x+a*.102,.387*(a+(Math.abs(x)<.3 ? s : -s)));
+      pad(batch,0x16191b,(u,v,d)=>panelPoint(x+u,.934+v,d+.004),.134,.061,.011,.007);
+      for (let i=0;i<4;i++) {
+        const cx = x+(i-1.5)*.031;
+        pad(batch,keycap,(u,v,d)=>panelPoint(cx+u,.934+v,d+.016),.026,.044,.021,.004,.002);
+        for (let j=0;j<2;j++) batch.patch(ink,1,1,(u,v)=>panelPoint(cx+.017*(u-.5),.919+.004*j+.002*v,.028));
+      }
+    }
+    if (!close) continue;
+    coaming(batch,brow);
+    pad(batch,0x191c20,(u,v,d)=>panelPoint(.666*s+u,1.104+v,.004+d),.037,.192,.009,.006);
+    for (let i=0;i<10;i++) {
+      batch.patch(0x50545a,1,1,(u,v)=>panelPoint(s*(.652+.028*u),1.025+.017*i+v*.007,.009+.006*v));
+    }
+    batch.tube(gunmetal,.008,[panelPoint(s*.69,.876,.01),panelPoint(s*.69,1.242,.01)],1);
+    batch.patch(0x14171b,1,1,(u,v)=>panelPoint(s*(.12+.575*u),.809+v*.061,.004));
+    batch.tube(0x41454a,.006,[panelPoint(s*.12,.873,.005),panelPoint(s*.69,.873,.005)],1);
+    for (let i=0;i<28;i++) {
+      batch.patch(0x25292d,1,1,(u,v)=>panelPoint(s*(.16+.018*i+.007*u),.815+.044*v,.006));
+    }
+  }
+  if (!close) return;
+  pad(batch,0x151719,(u,v,d)=>panelPoint(u,.957+v,.004+d),.091,.031,.008,.006);
+  pad(batch,0x15191e,(u,v,d)=>panelPoint(u,1.122+v,.012+d),.094,.274,.026,.01);
+  for (let i=0;i<6;i++) {
+    const y = 1.018+.04*i;
+    pad(batch,i===5 ? enamel : keycap,(u,v,d)=>panelPoint(u,y+v,.031+d),.066,.029,.013,.004,.002);
+  }
+  // Tapered centre pedestal. Stagger the toggle guards and isolate the
+  // pilot's cyclic on the right, below the displays.
+  const deck = deckPoint;
+  batch.patch(gunmetal,1,1,(u,t)=>deck((.5-u)*(.308-.068*t),t));
+  for (const s of [-1,1]) {
+    batch.patch(graphite,1,1,(t,v)=>deck(s*(.154-.034*t),t,-.15*v));
+    batch.tube(charcoal,.007,[deck(s*.149,0),deck(s*.117,1)],1);
+    batch.patch(ink,1,1,(u,v)=>deck(s*(.006+.106*u),.086+.62*v,.003));
+    for (let i=0;i<4;i++) {
+      const t=.16+.147*i;
+      pad(batch,charcoal,(x,y,d)=>deck(s*.06+x,t+y,.008+d),.099,.113,.01,.005,.002);
+      fastener(batch,(u,v,d)=>deck(s*(.137-.027*t)+u,t+v,d+.001),i*4+s);
+      for (const j of [-1,1]) {
+        const x=s*.06+.022*j;
+        batch.add(0x15191e,new THREE.BoxGeometry(.039,.01,.059),...deck(x,t+.012,.016));
+        // Rockers pivot in the recessed well, leaving clearance for
+        // the printed legends and the raised guards on the upper bank.
+        const key = (u,v,h)=>deck(x+u,t+.012+v,.03+h-.17*v);
+        pad(batch,i===0 && s>0 ? enamel : keycap,key,.032,.061,.018,.005,.003);
+        batch.patch(i===0 ? 0xd29e51 : 0x90a69f,1,1,(u,v)=>key(.012*(u-.5),-.018+.004*v,.01));
+        for (let k=0;k<3;k++) batch.patch(0x191c20,1,1,(u,v)=>key(.02*(u-.5),.005+.006*k+.003*v,.01));
+        if (i===0) {
+          const gx=s*.06+j*.044;
+          batch.tube(alloy,.0033,[deck(gx,t-.02,.011),deck(gx,t-.011,.048),deck(gx,t+.039,.048),deck(gx,t+.049,.011)],7);
+        }
+      }
+    }
+  }
+  batch.patch(graphite,1,1,(u,v)=>deck(.24*(u-.5),1,-.1*v));
+  pad(batch,graphite,(x,z,y)=>deck(x,.864+z,.022+y),.222,.21,.05,.037,.019);
+  for (let i=0;i<4;i++) {
+    const r=.084-.014*i;
+    batch.add(0x1d2025,new THREE.CylinderGeometry(r,r-.012,.009,16,1,true),.438,.826+.02*i,-1.55);
+    batch.add(0x33383b,new THREE.CylinderGeometry(r-.024,r,.011,16,1,i<3),.438,.836+.02*i,-1.55);
+  }
+  for (const side of [-1,1]) {
+    const x=.438+side*.126;
+    const pedal = (u,v,d)=>[x+u,.913+v,-1.865-.34*v+d];
+    batch.tube(gunmetal,.016,[[x,.819,-1.814],[x,.861,-1.853],[x,.931,-1.885]],4);
+    batch.add(rubber,new THREE.CylinderGeometry(.026,.038,.022,16),x,.827,-1.815);
+    batch.add(alloy,new THREE.CylinderGeometry(.026,.027,.005,16,1,true),x,.84,-1.815);
+    pad(batch,gunmetal,pedal,.124,.083,.025,.012,.005);
+    for (const s of [-1,1]) fastener(batch,(u,v,d)=>pedal(s*.052+u,v,.013+d),side*2+s);
+    for (let i=0;i<5;i++) {
+      const y=-.03+.013*i;
+      batch.patch(rubber,1,1,(u,v)=>pedal(.082*(u-.5),y+.009*v,.015+.002*v));
+      batch.patch(keycap,1,1,(u,v)=>pedal(.082*(u-.5),y+.009+.002*v,.017-.005*v));
+    }
+  }
+}
+
+// Moulded kick panel under the side window. Follow the same curved seam as
+// the windshield and stop before the sliding door's leading edge.
+function kickPanel(batch,side) {
+  const at = (u,v,inset=0)=>{
+    const a=105+26*v;
+    return skin(lerp(windshieldEdge(a),-.42,u),side*a,-.067-inset);
+  };
+  batch.patch(vinyl,10,4,at);
+  for (const v of [0,1]) batch.patch(rubber,10,1,(u,t)=>at(u,v,-.03*t));
+  for (const u of [0,1]) batch.patch(rubber,1,4,(t,v)=>at(u,v,-.03*t));
+  batch.patch(rubber,10,1,(u,v)=>at(u,.136+.064*v,.005));
+  batch.patch(gunmetal,10,1,(u,v)=>at(u,.15+.011*v,.006));
+  for (const u of [.18,.58,.93]) {
+    batch.patch(rubber,1,4,(t,v)=>at(u+.005*t,v,.005));
+  }
+}
+
+function interior(batch, close) {
+  flightDeck(batch, close);
+  if (close) batch.hardFaces = false;
+  for (const side of [-1,1]) {
+    for (const z of [frontRow,rearRow]) seat(batch,side,z,close);
+    // Follow the taper under the windows. Bridge the lining to the
+    // stationary door sill, including the two curved ends of the floor.
+    const sill = (t,u=0) => skin(lerp(-2.36,.94,t),side*131,lerp(close && t<.56 ? -.073 : -.048,.001,u));
+    // Pull the toe board inboard of the curved hull at the nose. A flat
+    // floor otherwise pokes out of the paint beside the rudder pedals.
+    const floor = (u,t) => [side*u*lerp(close ? .665 : .73,.828,smoothstep(t,0,.31)),.812,lerp(-2.36,.94,t)];
+    batch.patch(0x34383e,1,12,floor);
+    batch.patch(0x292d32,1,12,(u,t)=>{
+      const a=floor(1,t),b=sill(t);
+      return [lerp(a[0],b[0],u),lerp(a[1],b[1],u),a[2]];
+    });
+    batch.patch(0x262a30,1,12,(u,t)=>sill(t,u));
+    // Roof lining and rear bulkhead.
+    batch.patch(0x605f5e,5,4,(u,v)=>[side*u*.85,2.302-.056*u*u,lerp(-1.20-.20*u,.96,v)]);
+    batch.patch(0x3c4047,1,5,(u,v)=>[side*u*(.752+.239*Math.sin(Math.PI*v)),lerp(.78,2.32,v),.925]);
+    if (!close) continue;
+    kickPanel(batch,side);
+    batch.tube(0x4d4d4d,.029,[[side*.717,2.228,-1.29],[side*.743,2.228,.83]],1);
+    batch.tube(0xb4a797,.008,[[side*.68,2.23,-1.27],[side*.703,2.23,.88]],1);
+    for (const z of [-.87,.48]) {
+      pad(batch,0x292e35,(x,y,d)=>[side*.571+x,2.247-d,z+y],.124,.304,.034,.045,.014);
+      pad(batch,0xffe2b3,(x,y,d)=>[side*.571+x,2.227-d,z+y],.078,.227,.013,.034,.006);
+    }
+    // The ridged entry step and rails stay with the floor as the door slides.
+    for (let i=0;i<6;i++) {
+      const x = side*(.715+.019*i);
+      batch.add(i===5 ? 0xdd8b3f : 0x686c6d,new THREE.BoxGeometry(.011,.008,1.096),x,.82,.245);
+    }
+    for (let i=0;i<3;i++) {
+      batch.add(i ? 0x292c2e : steel,new THREE.BoxGeometry(.012,.005,3.018),side*(.115+.021*i),.814,-.604);
+    }
+    for (const z of [-.91,.485]) {
+      batch.add(0x1c2024,new THREE.BoxGeometry(.557,.004,.68),side*.451,.815,z-.036);
+    }
+    for (let i=0;i<14;i++) {
+      batch.add(rubber,new THREE.BoxGeometry(.438,.005,.026),side*.44,.815,-1.947+.041*i);
+    }
+  }
+  if (!close) return;
+  pad(batch,0x272d32,(u,v,d)=>[u,1.81+v,.917-d],.374,.614,.055,.045,.015);
+  for (let i=0;i<9;i++) batch.add(0x555c60,new THREE.BoxGeometry(.28,.008,.014),0,1.888+.021*i,.883);
+  batch.add(0x24272c,new THREE.BoxGeometry(.256,.018,2.08),0,2.291,-.14);
+  for (const z of [-1,-.38,.26,.84]) {
+    batch.tube(0x525353,.018,[[-.722,2.243,z],[0,2.273,z],[.722,2.243,z]]);
+  }
+}
+
+// A small, deterministic tile for cast grain and directional brushing. Mips
+// remove subpixel detail when the camera goes back to the normal flight view.
+function cabinGrain() {
+  const data = new Uint8Array(128*128*4);
+  let seed = 31;
+  for (let i=0;i<data.length;i++) {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const map = new THREE.DataTexture(data,128,128);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return map;
+}
+
+// Local occlusion from the repeated instrument cases, their knobs and the
+// switch wells. Depth is measured from the inclined fascia or pedestal, so
+// the shadow of a control darkens its mounting plate, never its own cap.
+const cabinLight = `
+  uniform sampler2D cabinGrain;
+  uniform float cabinDay;
+  float recess(vec2 delta, vec2 halfSize, float blur) {
+    return 1.-smoothstep(0.,blur,length(max(abs(delta)-halfSize,0.)));
+  }
+  float deckShade(vec3 p) {
+    float ax = abs(p.x);
+    float d = p.z + 2.04 + .435*(p.y-.809);
+    float shade = 1.;
+    if (ax<.7 && d>-.008 && d<.07 && p.y<1.28) {
+      float u = ax-(ax>.3525 ? .503 : .202);
+      vec2 bezel = vec2(u,p.y-1.106);
+      float knob = length(vec2(abs(u)-.102,1.09*(p.y-.934)));
+      float frame = recess(bezel+vec2(.002,.012),vec2(.142,.117),.024);
+      float keys = recess(vec2(u,p.y-.929),vec2(.066,.03),.015);
+      float buttons = recess(vec2(p.x,p.y-1.116),vec2(.047,.14),.021);
+      float ring = 1.-smoothstep(.022,.044,knob);
+      shade *= 1.-(.58*max(frame,max(keys,buttons))+.23*ring)*(1.-smoothstep(.002,.026,d));
+      shade *= .36+.64*smoothstep(.008,.041,d+max(0.,knob-.019));
+      shade *= .78+.22*smoothstep(.88,1.02,p.y);
+      shade *= 1.-.51*smoothstep(1.15,1.29,p.y);
+    } else if (ax<.16 && p.z>-2.102 && p.z< -1.26 && p.y<.951) {
+      float t=(p.z+2.103)/.838;
+      float h=p.y-.896-.024*t;
+      float row=clamp(floor((t-.098)/.147),0.,3.);
+      vec2 delta=vec2(abs(ax-.06)-.022,t-.172-row*.147);
+      float well=recess(delta,vec2(.018,.031),.019);
+      shade *= 1.-.8*well*(1.-smoothstep(.011,.032,h));
+      shade *= .35+.65*smoothstep(.06,.33,t);
+    }
+    return shade;
+  }
+`;
+
+function closeCabin() {
+  const batch = new CabinBatch();
+  interior(batch,true);
+  const material = new THREE.MeshStandardMaterial();
+  const grain = cabinGrain();
+  const day = {value:1};
+  material.userData.day = day;
+  material.addEventListener("dispose",()=>grain.dispose());
+  material.onBeforeCompile = shader => {
+    shader.uniforms.cabinGrain = {value:grain};
+    shader.uniforms.cabinDay = day;
+    const coords = "varying vec3 vCabin; varying mat3 vFrame; varying vec2 vFinish;\n";
+    shader.vertexShader = coords + "attribute vec2 finish;\n" +
+      shader.vertexShader.replace("#include <project_vertex>", `
+      #include <project_vertex>
+      vCabin = position;
+      vFinish = finish;
+      vFrame = mat3(modelViewMatrix);
+    `);
+    shader.fragmentShader = coords + cabinLight + shader.fragmentShader.replace("#include <normal_fragment_maps>", `
+      #include <normal_fragment_maps>
+      vec3 p = vCabin;
+      vec2 uv = p.xy + vec2(.37,.91)*p.z;
+      vec4 grit = texture2D(cabinGrain,uv*5.)-.5;
+      float brushed = texture2D(cabinGrain,uv*vec2(.32,7.)).g-.5;
+      float tooth = mix(grit.b,brushed,vFinish.y);
+      roughnessFactor = clamp(vFinish.x+.12*tooth,.19,.96);
+      metalnessFactor = vFinish.y;
+      diffuseColor.rgb *= 1.+.42*tooth;
+      normal = normalize(normal + vFrame * grit.xyz * (.038+.087*vFinish.x));
+      // Nicks in the paint scatter the grazing reflections of the windows.
+      vec3 axis = normal * vFrame;
+      vec3 eye = normalize(vViewPosition) * vFrame;
+      vec3 ray = reflect(-eye,axis);
+      float rake = 1.-clamp(dot(eye,axis),0.,1.);
+      float polish = (1.-roughnessFactor)*(1.-roughnessFactor);
+      float side = smoothstep(.42,.96,abs(ray.x)) * smoothstep(-.26,.48,ray.y);
+      float front = smoothstep(.2,.9,-ray.z) * smoothstep(-.32,.36,ray.y);
+      float windowLight = .11+.86*side+1.04*front;
+      vec3 skySpec = vec3(.78,.9,1.)*windowLight*polish*(.08+.66*vFinish.y+.52*rake*rake);
+    `).replace("#include <opaque_fragment>", `
+      float x = abs(p.x)-${seatX};
+      float v = p.y-1.45;
+      float z = p.z - (p.z<-.26 ? ${frontRow} : ${rearRow});
+      float d = .14*v-z;
+      float shade = deckShade(p);
+      if (p.y < 1.01) {
+        // Shadow beneath the seats, and falloff into the footwells.
+        vec2 edge = max(vec2(abs(x),abs(z+.215))-vec2(.205,.236),0.);
+        shade *= .25+.75*smoothstep(.0,.205,length(edge));
+        shade *= 1.-.57*(1.-smoothstep(-2.04,-1.47,p.z))*(1.-smoothstep(.83,1.01,p.y));
+        shade *= 1.-.45*smoothstep(.54,.86,abs(p.x))*(1.-smoothstep(.91,1.01,p.y));
+        if (p.y<.83) {
+          shade *= .45+.55*smoothstep(.1,.32,abs(p.x));
+          shade *= .3+.7*smoothstep(.03,.15,length(vec2(p.x-.438,p.z+1.55)));
+          shade *= .36+.64*smoothstep(.025,.12,length(vec2(abs(p.x-.438)-.126,p.z+1.85)));
+        }
+      } else if (abs(x)<.32 && z>-.56 && z<.19) {
+        // Padded centre panels, rolled seams and a soft shadow under the belt.
+        float inset = 1.-smoothstep(.12,.20,abs(x));
+        if (v < -.27) {
+          shade *= mix(1.,(.62+.38*inset)*(.35+.65*smoothstep(.11,.31,d)),smoothstep(.0,.11,d));
+        } else if (v<.325 && d>.07 && d<.116 && abs(x)<.2) {
+          float belt = abs(x-(.142-.298*(.351-v)/.615));
+          float seam = abs(fract((v+.181-.25*x*x)/.082+.5)-.5);
+          float fabric = (.56+.44*inset)*(.38+.62*smoothstep(.024,.063,belt));
+          if (v>-.205 && v<.177) fabric *= .67+.33*smoothstep(.0,.30,seam);
+          fabric *= .45+.55*smoothstep(-.303,-.161,v);
+          shade *= mix(1.,fabric,1.-smoothstep(.176,.2,abs(x)));
+        }
+      } else if (p.z>.85) {
+        shade *= .40+.60*smoothstep(.0,.48,abs(x));
+      }
+      // Project the windshield rail and the edge of the roof along the
+      // actual campus sunlight. The static campus shadow map stays cached.
+      float sun = 1.;
+      #if NUM_DIR_LIGHTS > 0
+        vec3 beam = directionalLights[0].direction * vFrame;
+        vec2 roof = p.xz+beam.xz*(2.32-p.y)/max(.14,beam.y);
+        float glass = smoothstep(1.22,1.53,-roof.y);
+        float post = 1.-smoothstep(.025,.086,abs(roof.x));
+        sun = max(glass*(1.-.84*post),smoothstep(.7,1.,abs(roof.x)));
+      #endif
+      float panel = smoothstep(.8,.95,p.y)*(1.-smoothstep(1.25,1.33,p.y))*(1.-smoothstep(-2.03,-1.79,p.z));
+      sun *= 1.-.79*panel;
+      outgoingLight -= (1.-sun)*(.91*reflectedLight.directDiffuse+.92*reflectedLight.directSpecular);
+      outgoingLight += mix(.14,1.,cabinDay)*skySpec;
+      // Soft sky fill in the shade of the cowl. At night the warm pedestal
+      // illumination falls off before it reaches the pedals and upholstery.
+      float cowl = smoothstep(.78,.91,p.y)*(1.-smoothstep(1.26,1.35,p.y))*(1.-smoothstep(-1.93,-1.17,p.z));
+      float fill = .5+.5*max(0.,dot(axis,normalize(vec3(-.6,.63,.54))));
+      float pool = .29+.71*recess(vec2(p.x,p.z+1.8),vec2(.07,.34),.42);
+      vec3 warm = vec3(1.,.476,.18)*pool;
+      vec3 cool = vec3(.51,.76,1.)*panel;
+      vec3 albedo = diffuseColor.rgb;
+      vec3 bounce = (.83*warm+.32*cool)*(albedo*.47+vec3(.017));
+      vec3 ambient = (.58*albedo+vec3(.011))*(.91+.42*abs(p.x))*(1.+.29*tooth);
+      outgoingLight += cowl*fill*mix(bounce,ambient,cabinDay);
+      // Soft, stitched return along the forward edge of the glare shield.
+      // Attenuate stitching before it can alias into a moving dotted line.
+      float arc = max(0.,abs(p.x)-.64);
+      float seam = p.y-1.311+arc*arc*6.;
+      float stitch = smoothstep(.17,.27,abs(fract(p.x*87.)-.5));
+      float fade = 1.-smoothstep(.003,.009,fwidth(p.x));
+      if (p.y>1.23 && p.z> -2.175 && p.z< -2.113 && p.z+2.04+.435*(p.y-.809)>.098) {
+        float thread = 1.-smoothstep(.0008,.0022,abs(seam));
+        outgoingLight *= 1.-.66*(1.-smoothstep(.001,.004,abs(seam)));
+        outgoingLight += vec3(.18,.146,.11)*thread*stitch*fade*mix(.1,1.,cabinDay);
+      }
+      outgoingLight *= shade;
+      #include <opaque_fragment>
+    `);
+  };
+  return batch.mesh("Cabin interior",material);
 }
 
 function skids(shell,metal,s) {
@@ -361,7 +899,6 @@ function airframe(shell, glass, metal, lights) {
         [indices[i+1], indices[i+2]] = [indices[i+2], indices[i+1]];
       }
     }
-    interior(shell,metal,s);
     skids(shell,metal,s);
     const pod = (u,v,h=0) => {
       const t=lerp(-Math.PI/2,Math.PI/2,u), a=TAU*v;
@@ -580,6 +1117,8 @@ export function createHelicopterModel() {
   const group = new THREE.Group(), shell = new Batch(), glass = new Batch(), metal = new Batch(), lights = new Batch();
   group.name = "HH-01";
   airframe(shell, glass, metal, lights);
+  const exteriorCount = shell.indices.length;
+  interior(shell,false);
   const bodyMesh = shell.mesh("Airframe", new THREE.MeshPhysicalMaterial({roughness:.37, metalness:.12, clearcoat:.54, clearcoatRoughness:.23}));
   const trim = metal.mesh("Brushed trim", new THREE.MeshStandardMaterial({roughness:.24,metalness:.84}));
   const glazing = glass.mesh("Tinted canopy", canopyMaterial());
@@ -587,6 +1126,21 @@ export function createHelicopterModel() {
   const main = createRotor(false), tail = createRotor(true);
   group.add(bodyMesh, trim, glazing, lamps, main.rotor, tail.rotor);
   const panels = [shell.doorMotion(bodyMesh), metal.doorMotion(trim), glass.doorMotion(glazing)];
+  // Keep the parked model in its original draw budget. Only build a
+  // close-up interior on boarding and skip the exterior proxy in its place.
+  let detailed, grip;
+  function setCabin(inside, night=false) {
+    if (inside && !detailed) {
+      detailed = closeCabin();
+      grip = cyclicGrip(detailed.material);
+      detailed.add(grip);
+      group.add(detailed);
+    }
+    if (!detailed) return;
+    detailed.material.userData.day.value = night ? 0 : 1;
+    detailed.visible = inside;
+    bodyMesh.geometry.setDrawRange(0,inside ? exteriorCount : Infinity);
+  }
   let opening = 0;
   function setDoor(fraction) {
     const t = THREE.MathUtils.clamp(fraction,0,1);
@@ -595,16 +1149,23 @@ export function createHelicopterModel() {
     const x = -.159*smoothstep(t,0,.24), z = 1.29*smoothstep(t,.2,1);
     for (const move of panels) move(x,z);
   }
-  function update(dt, rpm, time, sun = 1) {
+  function update(dt, rpm, time, sun = 1, sample) {
     glazing.material.userData.sun.value = sun;
     const speed = THREE.MathUtils.clamp(rpm,0,1);
     main.advance(dt,speed);
     tail.advance(dt,speed);
+    if (grip) {
+      if (sample) grip.material.userData.day.value = sample.night ? 0 : 1;
+      const tilt = value => THREE.MathUtils.clamp(value || 0,-.21,.21);
+      grip.rotation.set(tilt(sample?.pitch),0,tilt(sample?.roll),"YXZ");
+    }
     lamps.material.color.setScalar(.65 + speed * (.75 + 1.4 * Math.max(0,Math.cos(time*TAU)) ** 10));
   }
   update(0,0,0);
-  return { group, update, setDoor, dispose() {
+  return { group, update, setDoor, setCabin, dispose() {
     group.removeFromParent();
-    group.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
+    const materials = new Set();
+    group.traverse(node => { if (node.isMesh) { node.geometry.dispose(); materials.add(node.material); } });
+    for (const material of materials) material.dispose();
   }};
 }

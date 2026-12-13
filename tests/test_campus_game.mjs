@@ -237,6 +237,30 @@ test("standalone campus loads without private APIs and supports tour, walk, flig
   assert.equal(await page.$eval("#air-camera", el => el.textContent), "舱内视角");
   await page.tap("#air-exit");
   await page.waitForFunction(() => document.querySelector("#air-phase").textContent === "已抵达草坪");
+  // Reuse the aircraft after the tour. Hold two real touch contacts at once,
+  // release into a hover, then land without leaving the cockpit.
+  await page.tap("#air-manual");
+  await page.waitForFunction(() => parseInt(document.querySelector("#air-altitude").textContent)>38);
+  assert.equal(await page.$eval("#air-camera", el=>el.textContent),"机外视角");
+  await page.tap("#air-panel");
+  assert.equal(await page.$eval("#air-panel",el=>el.getAttribute("aria-pressed")),"true");
+  const points = await page.evaluate(()=>["move","turn"].map((name,id)=>{
+    const r=document.querySelector('[data-pilot="'+name+'"]').getBoundingClientRect();
+    return {id,x:r.left+r.width*(id ? .85 : .5),y:r.top+r.height*(id ? .5 : .15)};
+  }));
+  const touch = await page.createCDPSession();
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:points});
+  await page.waitForFunction(()=>document.querySelectorAll(".pilot-stick.active").length===2 &&
+    parseInt(document.querySelector("#air-speed").textContent)>12 &&
+    !document.querySelector("#air-route").textContent.includes("270°"));
+  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await touch.detach();
+  await page.waitForFunction(()=>document.querySelectorAll(".pilot-stick.active").length===0 &&
+    parseInt(document.querySelector("#air-speed").textContent)===0);
+  await page.tap("#air-camera");
+  await page.tap("#air-exit");
+  await page.waitForFunction(()=>document.querySelector("#air-phase").textContent==="已抵达草坪");
+  assert.equal(await page.$eval("#pilot-input",el=>el.hidden),true);
   await page.tap("#air-exit");
   await page.waitForSelector('#game[data-mode="walk"] #air-board[data-state="near"]', { visible: true });
   await page.tap(".campus-drone-land");

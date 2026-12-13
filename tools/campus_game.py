@@ -43,7 +43,7 @@ GUIDE_FONT = "assets/wenkai-ui.woff2"
 GUIDE_ART = "assets/tour-prints.svg"
 FONT_LICENSE = "assets/wenkai-OFL.txt"
 FILES = {name: SITE / name for name in (
-    "helicopter.js", "flight-instruments.js", "assets/flight-title.svg",
+    "helicopter.js", "flight-instruments.js", "pilot-controls.js", "assets/flight-title.svg",
     "loader.js", "welcome-sound.js", "game.js", "game.css",
     *WELCOME_ART, GUIDE_FONT, GUIDE_ART, FONT_LICENSE,
 )}
@@ -56,7 +56,7 @@ FILES.update({f"vendor/{name}": WEB / "vendor" / name for name in (
 )})
 FILES["LICENSE"] = ROOT / "LICENSE"
 ON_DEMAND = {
-    "helicopter.js", "flight-instruments.js", "assets/flight-title.svg",
+    "helicopter.js", "flight-instruments.js", "pilot-controls.js", "assets/flight-title.svg",
     GUIDE_ART, "vendor/gltf-loader.module.min.js",
     *(f"assets/{name}" for name in DETAIL_ASSETS),
     *(f"src/campus/{name}.js" for name in LAWN_MODULES),
