@@ -34,13 +34,17 @@ PolyFlow is a bilingual, self-hosted study planner for Canvas and Microsoft 365.
 
 ## 认识 PolyFlow
 
-https://github.com/user-attachments/assets/e6bf8237-ac10-4051-a05c-e451177a8ac9
+**PolyFlow 第二版演示 · 49 秒**
 
-[下载高清演示视频（720p MP4）](https://github.com/clpBlog/polyflow/raw/main/docs/polyflow-intro-720p.mp4) · [查看仓库内的视频文件](docs/polyflow-intro-720p.mp4)
+https://github.com/user-attachments/assets/03d1073f-b4f1-418a-b605-d0b2ea93d9f5
 
-![基于 OpenStreetMap 的实时 3D 香港理工大学红磡校园全景](screenshots/polyu-3d-campus-day.png)
+[下载第二版视频（720p MP4，9.3 MB）](https://github.com/clpBlog/polyflow/raw/main/docs/polyflow-intro-720p.mp4) · [查看视频文件](docs/polyflow-intro-720p.mp4)
 
-![演示工作台展示近期截止、课程资料、个人待办与全站助手入口](screenshots/polyflow-desktop.png)
+[![红磡漫游中的理大校园全景，底部可切换漫步、直升机航行和无人机](screenshots/polyu-campus-tour.jpg)](https://qinggangbao.com/campus/)
+
+校园地图数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)。工作台截图使用示例数据，AI 回复为模拟内容。
+
+![今日概览中的下节课位置、待办作业、课程资料、学习提醒和考试倒数](screenshots/polyflow-desktop.png)
 
 ## 桌面测试版 · Windows 和 Mac
 
@@ -95,13 +99,13 @@ node server.mjs
 | **实时 3D 理大校园与四季天气**　基于 OpenStreetMap 真实轮廓与高度数据及 Three.js 构建红磡校园 3D 沙盘，精细还原赛马会创新楼（V 座）流线百叶与李嘉诚楼（M 座）玻璃幕墙；按红磡经纬度实时解算太阳光影，支持春夏秋冬、昼夜及冬雪/夏雨闪电天气切换，内置 10 站校园导览、全屏缩放探索，并自动识别日程课室编号（如 `PQ703`、`Y302`）在楼顶亮起下节课定位红标。 | **全局问问助手**　从任意页面按 `⌘J` 或 `Ctrl+J`，例如问「这门课有哪些讲义，这周要交什么？」或「帮我定制今天几点到几点的学习日程」。可选全部工作台、当前页面优先、学习或生活范围。回答会引用已有记录并避开已有日程冲突，生成的时间段可自由勾选加入日历，待办可一键加入清单。 |
 | **工作台内课件精读、AI 自测与科目算分**　服务端 Python 直连解析并缓存 PDF、Word（`.docx`）、PPT（`.pptx`）与课程页面，支持一键生成考前自测闪卡（Quiz Me）与跨端随手笔记；内置各科真实出分同步、目标倒推与 PolyU 4.3 / 通用 4.0 学期 GPA 计算。 | **邮件轻读与沉浸式专注**　将邮件按「需要处理 / 值得关注 / 可略过」整理成简报，支持全文翻译与连续追问；顶栏内置 25/45 分钟番茄专注胶囊、科目学时统计、关键考试倒数看板、`.ics` 手机锁屏闹钟导出以及 `⌘K` 快捷动作中心。 |
 
-| 3D 实景夜色校园 | 问问工作台助手（`⌘J`） |
+| 红磡漫游 · 直升机夜航 | 问问工作台助手（`⌘J`） |
 |---|---|
-| ![夜色下的 3D 香港理工大学校园与万家灯火](screenshots/polyu-3d-campus-night.png) | ![助手自动避开冲突定制今日学习日程](screenshots/polyflow-copilot-v2.png) |
+| ![从 HH-01 驾驶舱看夜色中的赛马会创新楼与实时仪表](screenshots/polyu-campus-night-flight.jpg) | ![问问助手根据已有日程安排复习计划](screenshots/polyflow-copilot-v2.png) |
 | **课件精读与 AI 自动出题** | **成绩同步与学期 GPA 自动算分** |
-| ![PDF、Word、PPT 工作台原位精读与自测闪卡](screenshots/polyflow-reader-quiz.png) | ![Canvas 真实出分同步、权重换算与目标等级倒推](screenshots/polyflow-grades-gpa.png) |
+| ![第 7 讲课件的自测题与答案解析](screenshots/polyflow-reader-quiz.png) | ![成绩与学分页面展示学期 GPA、课程学分和目标等级](screenshots/polyflow-grades-gpa.png) |
 | **邮件轻读工作台** | **手机端 PWA** |
-| ![邮件资料库与简报、翻译、问答工作区](screenshots/polyflow-mail-reader.png) | <img src="screenshots/polyflow-mobile.png" alt="手机首页与底部导航" width="240"> |
+| ![邮件轻读中的重点邮件、三点简报和原文](screenshots/polyflow-mail-reader.png) | <img src="screenshots/polyflow-mobile.png" alt="手机首页中的雪景校园、下节课位置与底部导航" width="240"> |
 
 [查看英文界面截图](screenshots/polyflow-inbox.png)
 
